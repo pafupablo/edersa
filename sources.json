@@ -27,9 +27,9 @@
   },
   "barrios": {
     "title": "Barrios",
-    "id": "16LTgI0R4qLzNdExQ7WS_8JIiAyTLK9ae7AatH0e0xNU",
-    "worksheet": "Barrios",
-    "range": "A:J"
+    "id": "1cPeG5cVJsd1DLEZ2BQ2UnnQSLalRcL6EMcyKwyV985Q",
+    "worksheet": "Listado barrios",
+    "range": "A2:I"
   },
   "intervenciones": {
     "title": "Soluciones territoriales",

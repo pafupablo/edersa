@@ -68,7 +68,7 @@ El vínculo con el padrón usa NIS exacto y RENABAP cuando está disponible. Un 
 
 La antigüedad se calcula desde `Alta` hasta el cierre del último bimestre consumido de la ventana seleccionada, no hasta la fecha actual. El indicador principal cuenta las altas ocurridas dentro de ese bimestre y muestra su participación entre los usuarios con fecha conocida que ya estaban vigentes al cierre. También informa la mediana de meses completos y distribuye la selección en altas del bimestre, altas previas de hasta seis meses, 7–12 meses, 1–2 años y más de dos años. Las altas posteriores al período se muestran por separado; las fechas faltantes no se imputan. La ficha y la descarga de usuarios conservan la fecha y la antigüedad de referencia.
 
-La copia de prueba no incorpora fechas de alta personales. Para revisar este indicador localmente se puede descargar **Usuarios Alta** como CSV y cargarlo desde la barra lateral; el archivo se usa solo durante la sesión y no se agrega a Git.
+La copia publicada no incorpora fechas de alta personales; cuando no están disponibles, la aplicación omite este bloque en lugar de solicitar una carga manual.
 
 ## Intervenciones territoriales
 
@@ -93,6 +93,8 @@ Todas las estadísticas de consumo usan únicamente mediciones de consumo **mayo
 La mediana es la medida principal. La evolución separa **consumo** (mediana azul, media amarilla y banda P25–P75) de **cantidad de usuarios** (barras en un panel inferior con su propio eje). El cursor informa variación porcentual de la mediana y cobertura de usuarios; ya no incluye desvío estándar. La descarga CSV distingue explícitamente columnas de consumo y de usuarios e incluye los faltantes y valores menores a 100 excluidos. La composición observada puede cambiar entre períodos. Un período sin dato aparece como un hueco.
 
 ## Barrios: cobertura e incidencia
+
+Fuente: [EdERSA - Base Barrios](https://docs.google.com/spreadsheets/d/1cPeG5cVJsd1DLEZ2BQ2UnnQSLalRcL6EMcyKwyV985Q/edit), pestaña **Listado barrios**. Se usan el identificador RENABAP, nombre, viviendas, departamento, localidad y atributos PASE; las columnas adicionales de la planilla no se publican.
 
 El gráfico compara los mismos barrios en filas compartidas: a la izquierda, los usuarios registrados desglosados por tipo de consumo; a la derecha, usuarios registrados y viviendas estimadas sin servicio. Ambos paneles van de 0 a 100%: consumo sobre usuarios registrados y servicio sobre viviendas estimadas, usadas como aproximación de familias. Al final de cada fila se muestra el total de familias estimadas. Las etiquetas interiores muestran cantidades. La cobertura se limita al 100% cuando los usuarios superan la estimación; se conserva el conteo real en las etiquetas. Se puede ordenar por casos a revisar, incidencia, faltante de servicio estimado o usuarios registrados. Los botones Primero/Anterior/Siguiente/Último recorren todos los barrios de a 15 y permiten saltar al inicio o al final; al cambiar filtros u orden se vuelve a la primera página. Las etiquetas muestran Nombre del barrio (ID) y debajo la localidad. El faltante de servicio es una estimación, no un relevamiento directo.
 

@@ -71,7 +71,7 @@ HEADERS = {
     "usuarios_alta": ["Usua_ID", "Alta"],
     "gps": ["Usua_ID", "NIS", "Subt_coord", "Sibt_coord"],
     "consumo": ["Usua_ID", "Bimestre", "Consumo"],
-    "barrios": ["ID Renabap", "Barrio", "Localidad", "Departamento", "Provincia", "Viviendas Estimadas", "PASE", "Tipo PASE", "Barrios para comparar"],
+    "barrios": ["Tipo de barrio", "Ingresó en PASE", "Situacion PASE", "Es barrio renabap?", "id renabap", "nombre del barrio", "viviendas", "departamento", "localidad"],
 }
 
 
@@ -230,15 +230,15 @@ def build_dataset(raw):
     for df in (u, g):
         df["NIS"] = df["NIS"].map(identifier)
     u["id_renabap por poligono"] = u["id_renabap por poligono"].map(identifier)
-    b["ID Renabap"] = b["ID Renabap"].map(identifier)
-    for df, col, name in ((u, "Usua_ID", "Usuarios general"), (g, "Usua_ID", "Usuarios GPS"), (b, "ID Renabap", "Barrios")):
+    b["id renabap"] = b["id renabap"].map(identifier)
+    for df, col, name in ((u, "Usua_ID", "Usuarios general"), (g, "Usua_ID", "Usuarios GPS"), (b, "id renabap", "Barrios")):
         unique_key(df, col, name)
 
-    b = b.rename(columns={"ID Renabap": "renabap", "Barrio": "barrio", "Localidad": "localidad", "Departamento": "departamento_barrio", "PASE": "pase_barrio", "Tipo PASE": "tipo_pase", "Viviendas Estimadas": "viviendas_estimadas", "Barrios para comparar": "comparacion"})
-    for col in ("barrio", "localidad", "departamento_barrio", "pase_barrio", "tipo_pase", "comparacion"):
+    b = b.rename(columns={"id renabap": "renabap", "nombre del barrio": "barrio", "localidad": "localidad", "departamento": "departamento_barrio", "Ingresó en PASE": "pase_barrio", "Tipo de barrio": "tipo_pase", "Situacion PASE": "situacion_pase", "Es barrio renabap?": "es_renabap", "viviendas": "viviendas_estimadas"})
+    for col in ("barrio", "localidad", "departamento_barrio", "pase_barrio", "tipo_pase", "situacion_pase", "es_renabap"):
         b[col] = b[col].map(text).replace("", UNKNOWN)
     b["tipo_pase_original"] = b.tipo_pase
-    b["tipo_pase"] = b.tipo_pase.replace(UNKNOWN, "No es PASE")
+    b["tipo_pase"] = b.tipo_pase.map(lambda value: {"blando": "BLANDO", "duro": "DURO"}.get(fold(value), "No es PASE"))
     b["viviendas_estimadas"] = b["viviendas_estimadas"].map(number)
     u = u.rename(columns={"Usua_ID": "usuario_id", "NIS": "nis", "Categoría": "categoria", "Uso": "uso", "Programa": "programa", "Departamento por poligono": "departamento_usuario", "id_renabap por poligono": "renabap", "Hogares Sin Gas": "gas_fuente"})
     for col in ("categoria", "programa", "uso", "departamento_usuario"):
@@ -262,7 +262,7 @@ def build_dataset(raw):
     u["barrio_vinculado"] = u.barrio_cruce.eq("both")
     u["barrio"] = u.barrio.fillna(NO_BARRIO)
     u["barrio_etiqueta"] = u.apply(lambda r: f"{r.barrio} · {r.localidad} · {r.renabap}" if r.barrio_vinculado else NO_BARRIO, axis=1)
-    for col in ("localidad", "pase_barrio", "tipo_pase", "comparacion"):
+    for col in ("localidad", "pase_barrio", "tipo_pase"):
         u[col] = u[col].fillna("No es PASE" if col == "tipo_pase" else UNKNOWN)
     u["departamento"] = u.departamento_barrio.fillna(u.departamento_usuario).replace("", UNKNOWN)
 

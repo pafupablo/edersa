@@ -16,7 +16,7 @@ from neighborhoods import render_neighborhoods
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
 
-st.info("Versión de prueba · datos principales al 17/11/2026 · vínculos de encuestas actualizados sin publicar DNI.")
+st.info("Versión de prueba · datos principales al 17/11/2026 · barrios actualizados al 30/11/2026 · vínculos de encuestas actualizados sin publicar DNI.")
 
 st.markdown("""<style>
 .block-container{padding-top:3.5rem;padding-bottom:3rem;max-width:1550px}
@@ -105,7 +105,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "survey-derived-link-v3")
+        dataset, fetched_at = cached_load(mode, "neighborhood-source-v4")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
