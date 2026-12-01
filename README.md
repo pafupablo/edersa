@@ -59,7 +59,7 @@ El vínculo con el padrón usa NIS exacto y RENABAP cuando está disponible. Un 
 - `Subt_coord` contiene longitud y `Sibt_coord` latitud en la fuente actual.
 - La etiqueta fuente `oct-24` es el mes facturado: el período consumido mostrado es agosto–septiembre de 2024. `feb-26` se muestra como diciembre de 2025–enero de 2026. Se conserva el mes facturado en `periodo_facturado` y la etiqueta original en `bimestre_fuente`; `periodo` es el inicio del período consumido, dos meses antes. Se lee el texto formateado, no el serial subyacente de Sheets.
 - Registro sin gas vacío: **Sin información**. No implica acceso a gas.
-- PASE y Tipo PASE son atributos del barrio. Tipo PASE es filtro principal; gas se encuentra en Más filtros. Programa se agrupa en **300 / No 300** y conserva su código original en la base. Los faltantes no se clasifican como No 300. No hay filtro GPS ni coordenadas en las fichas.
+- PASE y Tipo PASE son atributos del barrio. Tipo PASE y Estado del suministro son filtros principales; gas se encuentra en Más filtros. Programa se agrupa en **300 / No 300** y conserva su código original en la base. Los faltantes no se clasifican como No 300. No hay filtro GPS ni coordenadas en las fichas.
 - No se confirmó la unidad física de la columna Consumo; se evita etiquetar los valores como kWh hasta confirmarla.
 - La ficha representa un **usuario/suministro**. Todavía no existe un padrón que confirme su equivalencia con hogares o viviendas.
 - La fuente territorial agrega soluciones, fechas y estados individuales. Se leen solo A:L de la pestaña solicitada; no se importan emails, teléfonos, DNI, deudas ni sus tablas auxiliares. Los campos posteriores de caracterización de vivienda no se integran en esta versión.
@@ -70,7 +70,7 @@ Fuente privada: planilla **Deuda**, pestaña `Hoja 1`. La copia publicada conser
 
 La deuda de cada usuario se calcula sumando `Vdo 30 días`, `Vdo 30-60`, `Vdo 60-90`, `Vdo 90-120`, `Vdo 120-270` y `Vdo 270 días`. `Subtotal II` se usa solo para controlar la suma y no se agrega nuevamente. Un usuario tiene deuda cuando el resultado es positivo; los saldos negativos se conservan para revisión y no se cuentan como deuda. Un usuario ausente de la fuente se muestra como **Sin información**, nunca como deuda cero.
 
-Los estados definidos se presentan como **SUSP = Suspendido**, **CONE = Conectado** y **CORT = Corte**. Cualquier otro código se conserva tal como viene de la fuente, sin inventar una interpretación. En Barrios se muestran usuarios con deuda, incidencia sobre usuarios con dato, cobertura de la fuente, importe vencido y estado entre los deudores.
+Los estados definidos se presentan como **SUSP = Suspendido**, **CONE = Conectado**, **AVIS = Aviso de corte** y **CORT = Corte**. Cualquier otro código se conserva tal como viene de la fuente, sin inventar una interpretación. El estado puede usarse como filtro de usuarios. En Barrios se muestran usuarios con deuda, incidencia sobre usuarios con dato, cobertura de la fuente, importe vencido y estado entre los deudores.
 
 ### Antigüedad de usuarios
 

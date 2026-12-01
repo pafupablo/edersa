@@ -37,6 +37,7 @@ DEBT_STATUS_LABELS = {
     "SUSP": "Suspendido",
     "CONE": "Conectado",
     "CORT": "Corte",
+    "AVIS": "Aviso de corte",
 }
 
 

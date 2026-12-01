@@ -54,7 +54,7 @@ class PublishedPrivacyTests(unittest.TestCase):
         self.assertEqual(int(dataset.users.deuda_fuente_disponible.sum()), 6299)
         self.assertEqual(int(dataset.users.tiene_deuda.sum()), 3058)
         self.assertEqual(int((~dataset.users.deuda_fuente_disponible).sum()), 3228)
-        self.assertTrue(set(dataset.users.loc[dataset.users.estado_codigo.notna(), "estado_suministro"]).issubset({"Conectado", "Suspendido", "Corte", "AVIS"}))
+        self.assertTrue(set(dataset.users.loc[dataset.users.estado_codigo.notna(), "estado_suministro"]).issubset({"Conectado", "Aviso de corte", "Suspendido", "Corte"}))
 
 
 if __name__ == "__main__":

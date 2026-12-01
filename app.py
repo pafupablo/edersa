@@ -105,7 +105,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "debt-source-v5")
+        dataset, fetched_at = cached_load(mode, "debt-status-filter-v6")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -189,6 +189,7 @@ with st.sidebar:
         multiselect_filter("Localidad", "localidad")
         multiselect_filter("Barrio · localidad · RENABAP", "barrio_etiqueta")
         multiselect_filter("PASE", "tipo_pase", format_func=pase_filter_label)
+        multiselect_filter("Estado del suministro", "estado_suministro")
         survey_status = st.selectbox(
             "Encuesta de hogar vinculada",
             ["Todos", "Sí", "No"],
