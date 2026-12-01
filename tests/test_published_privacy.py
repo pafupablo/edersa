@@ -27,6 +27,16 @@ class PublishedPrivacyTests(unittest.TestCase):
                 headers = {str(value).casefold() for value in rows[0]}
                 self.assertFalse(any("dni" in header or header.startswith("doc") for header in headers))
 
+    def test_published_debt_contains_only_required_non_identity_columns(self):
+        expected = ["usuario id", "Estado", "Vdo 30 días", "Vdo 30-60", "Vdo 60-90", "Vdo 90-120", "Vdo 120-270", "Vdo 270 días", "Subtotal II"]
+        with ZipFile(ROOT / "trial_snapshot.zip") as archive:
+            rows = json.loads(archive.read("deuda.json"))
+
+        self.assertEqual(rows[0], expected)
+        self.assertEqual(len(rows) - 1, 6299)
+        forbidden = {"nombre", "persona", "cuenta", "subtotal i", "antes 1er vto", "antes 2do vto", "antes 3er vto"}
+        self.assertTrue(forbidden.isdisjoint({str(value).casefold() for value in rows[0]}))
+
     def test_published_app_has_no_manual_source_uploads(self):
         app_source = (ROOT / "app.py").read_text(encoding="utf-8")
         self.assertNotIn("st.file_uploader", app_source)
@@ -41,6 +51,10 @@ class PublishedPrivacyTests(unittest.TestCase):
         dataset = build_dataset(raw)
         self.assertEqual(len(dataset.neighborhoods), 201)
         self.assertTrue(set(dataset.neighborhoods.tipo_pase).issubset({"BLANDO", "DURO", "No es PASE"}))
+        self.assertEqual(int(dataset.users.deuda_fuente_disponible.sum()), 6299)
+        self.assertEqual(int(dataset.users.tiene_deuda.sum()), 3058)
+        self.assertEqual(int((~dataset.users.deuda_fuente_disponible).sum()), 3228)
+        self.assertTrue(set(dataset.users.loc[dataset.users.estado_codigo.notna(), "estado_suministro"]).issubset({"Conectado", "Suspendido", "Corte", "AVIS"}))
 
 
 if __name__ == "__main__":

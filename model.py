@@ -25,6 +25,19 @@ PASE_FILTER_LABELS = {
     "DURO": "PASE duro",
     "No es PASE": "No es PASE",
 }
+DEBT_BUCKETS = {
+    "Vdo 30 días": "deuda_30",
+    "Vdo 30-60": "deuda_30_60",
+    "Vdo 60-90": "deuda_60_90",
+    "Vdo 90-120": "deuda_90_120",
+    "Vdo 120-270": "deuda_120_270",
+    "Vdo 270 días": "deuda_270_mas",
+}
+DEBT_STATUS_LABELS = {
+    "SUSP": "Suspendido",
+    "CONE": "Conectado",
+    "CORT": "Corte",
+}
 
 
 def pase_filter_label(value):
@@ -71,6 +84,7 @@ HEADERS = {
     "usuarios_alta": ["Usua_ID", "Alta"],
     "gps": ["Usua_ID", "NIS", "Subt_coord", "Sibt_coord"],
     "consumo": ["Usua_ID", "Bimestre", "Consumo"],
+    "deuda": ["usuario id", "Estado", *DEBT_BUCKETS, "Subtotal II"],
     "barrios": ["Tipo de barrio", "Ingresó en PASE", "Situacion PASE", "Es barrio renabap?", "id renabap", "nombre del barrio", "viviendas", "departamento", "localidad"],
 }
 
@@ -223,15 +237,17 @@ def build_dataset(raw):
     frames = {key: frame(raw[key], key) for key in HEADERS}
     u, c, g, b = [frames[k].copy() for k in ("usuarios", "consumo", "gps", "barrios")]
     altas = frames["usuarios_alta"].copy()
+    debt = frames["deuda"].copy()
     counts = {key: max(len(rows) - 1, 0) for key, rows in raw.items()}
     counts.update({key: len(values) for key, values in frames.items()})
     for df in (u, c, g):
         df["Usua_ID"] = df["Usua_ID"].map(identifier)
+    debt["usuario id"] = debt["usuario id"].map(identifier)
     for df in (u, g):
         df["NIS"] = df["NIS"].map(identifier)
     u["id_renabap por poligono"] = u["id_renabap por poligono"].map(identifier)
     b["id renabap"] = b["id renabap"].map(identifier)
-    for df, col, name in ((u, "Usua_ID", "Usuarios general"), (g, "Usua_ID", "Usuarios GPS"), (b, "id renabap", "Barrios")):
+    for df, col, name in ((u, "Usua_ID", "Usuarios general"), (g, "Usua_ID", "Usuarios GPS"), (b, "id renabap", "Barrios"), (debt, "usuario id", "Deuda")):
         unique_key(df, col, name)
 
     b = b.rename(columns={"id renabap": "renabap", "nombre del barrio": "barrio", "localidad": "localidad", "departamento": "departamento_barrio", "Ingresó en PASE": "pase_barrio", "Tipo de barrio": "tipo_pase", "Situacion PASE": "situacion_pase", "Es barrio renabap?": "es_renabap", "viviendas": "viviendas_estimadas"})
@@ -245,6 +261,24 @@ def build_dataset(raw):
         u[col] = u[col].map(text).map(identifier).replace("", UNKNOWN)
     u["programa_grupo"] = u.programa.map(lambda v: UNKNOWN if v == UNKNOWN else "300" if v == "300" else "No 300")
     u["gas"] = u["gas_fuente"].map(lambda v: "Sin gas" if fold(v) == "sin gas" else UNKNOWN if not text(v) else text(v))
+    debt["estado_codigo"] = debt.Estado.map(text).str.upper()
+    for source, target in DEBT_BUCKETS.items():
+        debt[target] = debt[source].map(number).fillna(0.0)
+    debt["deuda_subtotal_ii"] = debt["Subtotal II"].map(number).fillna(0.0)
+    debt_columns = list(DEBT_BUCKETS.values())
+    debt["deuda_30_mas"] = debt[debt_columns].sum(axis=1)
+    debt["tiene_deuda"] = debt.deuda_30_mas.gt(0)
+    debt["estado_suministro"] = debt.estado_codigo.map(lambda code: DEBT_STATUS_LABELS.get(code, code or UNKNOWN))
+    debt["diferencia_subtotal"] = debt.deuda_30_mas - debt.deuda_subtotal_ii
+    debt_without_user = debt.loc[~debt["usuario id"].isin(u.usuario_id)].copy()
+    debt_bad_subtotal = debt.loc[debt.diferencia_subtotal.abs().gt(0.02)].copy()
+    debt_negative = debt.loc[debt.deuda_30_mas.lt(0)].copy()
+    debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
+    debt_map["deuda_fuente_disponible"] = True
+    u = u.merge(debt_map, on="usuario_id", how="left", validate="one_to_one")
+    u["deuda_fuente_disponible"] = u.deuda_fuente_disponible.fillna(False).astype(bool)
+    u["tiene_deuda"] = u.tiene_deuda.fillna(False).astype(bool)
+    u["estado_suministro"] = u.estado_suministro.fillna(UNKNOWN)
     altas = altas.rename(columns={"Usua_ID": "usuario_id", "Alta": "alta_fuente"})
     altas["usuario_id"] = altas.usuario_id.map(identifier)
     altas["alta_fuente"] = altas.alta_fuente.map(text)
@@ -300,6 +334,9 @@ def build_dataset(raw):
         "GPS inválido": invalid_g,
         "NIS diferente entre fuentes": u.loc[mismatch, ["usuario_id", "nis", "nis_gps"]],
         "NIS repetido en usuarios": u.loc[u.nis_repetido, ["usuario_id", "nis"]],
+        "Deuda sin usuario": debt_without_user,
+        "Deuda con subtotal II diferente": debt_bad_subtotal,
+        "Saldo vencido negativo": debt_negative,
     }
     quality = pd.DataFrame([
         {"Control": "Usuarios sin fecha de alta", "Cantidad": int(u.fecha_alta.isna().sum()), "Criterio": "No se estima la antigüedad cuando falta la fecha, es inválida o hay fechas conflictivas."},
@@ -316,6 +353,11 @@ def build_dataset(raw):
         {"Control": "GPS sin usuario", "Cantidad": len(issues["GPS sin usuario"]), "Criterio": "No se crean hogares a partir de estos puntos."},
         {"Control": "NIS diferente entre fuentes", "Cantidad": int(mismatch.sum()), "Criterio": "Cruce por Usua_ID; revisar discrepancia."},
         {"Control": "Usuarios con NIS repetido", "Cantidad": int(u.nis_repetido.sum()), "Criterio": "No unir por NIS ni interpretar como hogares distintos confirmados."},
+        {"Control": "Usuarios sin información de deuda", "Cantidad": int((~u.deuda_fuente_disponible).sum()), "Criterio": "La ausencia en la fuente no se interpreta como deuda cero."},
+        {"Control": "Usuarios con deuda vencida desde 30 días", "Cantidad": int(u.tiene_deuda.sum()), "Criterio": "Suma de los tramos vencidos desde 30 días; se excluyen importes previos y Subtotal I."},
+        {"Control": "Deudas sin usuario", "Cantidad": len(debt_without_user), "Criterio": "El Usua_ID no existe en el padrón principal y no se incorpora al universo."},
+        {"Control": "Subtotal II diferente de los tramos vencidos", "Cantidad": len(debt_bad_subtotal), "Criterio": "Se calcula la deuda desde los tramos de 30 días o más; Subtotal II se usa solo como control."},
+        {"Control": "Saldos vencidos negativos", "Cantidad": len(debt_negative), "Criterio": "Se conservan como saldo o crédito de la fuente y no se cuentan como usuarios con deuda."},
     ])
     events, incomplete = link_interventions(raw.get("intervenciones", [EMPTY_HEADER]), u)
     u = attach_interventions(u, events)

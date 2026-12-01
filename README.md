@@ -64,6 +64,14 @@ El vínculo con el padrón usa NIS exacto y RENABAP cuando está disponible. Un 
 - La ficha representa un **usuario/suministro**. Todavía no existe un padrón que confirme su equivalencia con hogares o viviendas.
 - La fuente territorial agrega soluciones, fechas y estados individuales. Se leen solo A:L de la pestaña solicitada; no se importan emails, teléfonos, DNI, deudas ni sus tablas auxiliares. Los campos posteriores de caracterización de vivienda no se integran en esta versión.
 
+### Deuda vencida y estado del suministro
+
+Fuente privada: planilla **Deuda**, pestaña `Hoja 1`. La copia publicada conserva únicamente `usuario id`, `Estado`, los seis tramos vencidos desde 30 días y `Subtotal II`. No publica nombre, persona, cuenta, importes anteriores a 30 días ni `Subtotal I`.
+
+La deuda de cada usuario se calcula sumando `Vdo 30 días`, `Vdo 30-60`, `Vdo 60-90`, `Vdo 90-120`, `Vdo 120-270` y `Vdo 270 días`. `Subtotal II` se usa solo para controlar la suma y no se agrega nuevamente. Un usuario tiene deuda cuando el resultado es positivo; los saldos negativos se conservan para revisión y no se cuentan como deuda. Un usuario ausente de la fuente se muestra como **Sin información**, nunca como deuda cero.
+
+Los estados definidos se presentan como **SUSP = Suspendido**, **CONE = Conectado** y **CORT = Corte**. Cualquier otro código se conserva tal como viene de la fuente, sin inventar una interpretación. En Barrios se muestran usuarios con deuda, incidencia sobre usuarios con dato, cobertura de la fuente, importe vencido y estado entre los deudores.
+
 ### Antigüedad de usuarios
 
 La antigüedad se calcula desde `Alta` hasta el cierre del último bimestre consumido de la ventana seleccionada, no hasta la fecha actual. El indicador principal cuenta las altas ocurridas dentro de ese bimestre y muestra su participación entre los usuarios con fecha conocida que ya estaban vigentes al cierre. También informa la mediana de meses completos y distribuye la selección en altas del bimestre, altas previas de hasta seis meses, 7–12 meses, 1–2 años y más de dos años. Las altas posteriores al período se muestran por separado; las fechas faltantes no se imputan. La ficha y la descarga de usuarios conservan la fecha y la antigüedad de referencia.

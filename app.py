@@ -16,7 +16,7 @@ from neighborhoods import render_neighborhoods
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
 
-st.info("Versión de prueba · datos principales al 17/11/2026 · barrios actualizados al 30/11/2026 · vínculos de encuestas actualizados sin publicar DNI.")
+st.info("Versión de prueba · datos principales al 17/11/2026 · barrios actualizados al 30/11/2026 · deuda actualizada al 01/12/2026 · vínculos de encuestas actualizados sin publicar DNI.")
 
 st.markdown("""<style>
 .block-container{padding-top:3.5rem;padding-bottom:3rem;max-width:1550px}
@@ -105,7 +105,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "neighborhood-source-v4")
+        dataset, fetched_at = cached_load(mode, "debt-source-v5")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -332,19 +332,21 @@ elif section == "Usuarios y fichas":
     executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
     view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
     view["consumo_critico"] = view.apply(lambda item:critical_consumption(item.mediana_usuario,item.consumo_ultimo),axis=1)
-    columns = {"usuario_id": "Usua_ID", "nis": "NIS", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "consumo_critico": "Consumo crítico", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
+    view["deuda_30_mas_visible"] = view.deuda_30_mas.where(view.deuda_fuente_disponible)
+    columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_30_mas_visible": "Deuda ≥30 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "consumo_critico": "Consumo crítico", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
     listing = view[list(columns)].rename(columns=columns).reset_index(drop=True)
     st.markdown("#### Usuarios de la selección")
     st.caption("Seleccioná una fila para abrir su ficha. También podés buscar por identificador con los filtros.")
-    st.caption("Mediana: consumos ≥100 en la ventana seleccionada. Rojo: >1000; amarillo: 800–1000. Cantidad: todos los registros de consumo de esa ventana, incluidos los menores a 100. Consumo crítico: mediana o último valor >1000. Las soluciones y ejecuciones muestran sus etiquetas; pasá el cursor sobre una celda para leer el texto completo.")
+    st.caption("Deuda: suma de los seis tramos vencidos desde 30 días; no incluye Subtotal I. Un guion indica que el usuario no está en la fuente, no deuda cero. Mediana: consumos ≥100 en la ventana seleccionada. Rojo: >1000; amarillo: 800–1000. Cantidad: todos los registros de consumo de esa ventana, incluidos los menores a 100. Consumo crítico: mediana o último valor >1000.")
     compact_listing = listing.copy()
-    compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","crítico"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])
-    styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(lambda value:"background-color:#FDE2E2;color:#9F1239;font-weight:bold" if value != "—" else "",subset=[("Consumo","crítico")]).format({("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
+    compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Deuda","≥30 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","crítico"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])
+    styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(lambda value:"background-color:#FDE2E2;color:#9F1239;font-weight:bold" if value != "—" else "",subset=[("Consumo","crítico")]).format({("Deuda","≥30 días"): lambda value: fmt(value, 2), ("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
     # Posiciones Arrow: el índice oculto ocupa la posición cero.
-    configs = {i:st.column_config.Column(width=width) for i,width in enumerate([125,90,75,75,80,140,115,75,85,155,155],start=1)}
-    configs[3] = st.column_config.NumberColumn(width=75,help="Mediana de los consumos ≥100 del usuario dentro de la ventana seleccionada.",format="%.2f")
-    configs[4] = st.column_config.NumberColumn(width=75,help="Cantidad de registros de consumo en la ventana seleccionada, incluidos los menores a 100.",format="%d")
-    configs[5] = st.column_config.TextColumn(width=100,help="Indica si la mediana, el último consumo o ambos superan 1000. Exactamente 1000 no se considera crítico.")
+    configs = {i:st.column_config.Column(width=width) for i,width in enumerate([125,90,105,105,75,75,80,140,115,75,85,155,155],start=1)}
+    configs[3] = st.column_config.NumberColumn(width=105,help="Suma de saldos vencidos desde 30 días. Un valor vacío significa que no hay información para ese usuario.",format="%.2f")
+    configs[5] = st.column_config.NumberColumn(width=75,help="Mediana de los consumos ≥100 del usuario dentro de la ventana seleccionada.",format="%.2f")
+    configs[6] = st.column_config.NumberColumn(width=75,help="Cantidad de registros de consumo en la ventana seleccionada, incluidos los menores a 100.",format="%d")
+    configs[7] = st.column_config.TextColumn(width=100,help="Indica si la mediana, el último consumo o ambos superan 1000. Exactamente 1000 no se considera crítico.")
     event = st.dataframe(styled_listing, hide_index=True, width="stretch", height=350, row_height=30, on_select="rerun", selection_mode="single-row", column_config=configs, key="user_table_" + str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum()))
     listing_export = listing.copy()
     listing_export.insert(2, "Fecha de alta", view.fecha_alta.map(lambda value: value.strftime("%d/%m/%Y") if pd.notna(value) else UNKNOWN))
@@ -374,6 +376,27 @@ elif section == "Usuarios y fichas":
                     reasons.append(f"último {fmt(row.consumo_ultimo,2)} ({label_period(latest)})")
                 st.markdown('<div style="background:#FDE2E2;color:#9F1239;border-radius:8px;padding:7px 10px;font-size:.8rem"><b>Consumo crítico</b> · '+html.escape(" · ".join(reasons))+'</div>',unsafe_allow_html=True)
     e.metric("Mediciones de consumo", fmt(raw_selected_c.usuario_id.eq(selected_id).sum()))
+
+    st.markdown("#### Deuda y estado del suministro")
+    if not row.deuda_fuente_disponible:
+        st.info("Este usuario no está presente en la fuente de deuda. No se interpreta como deuda cero.")
+    else:
+        a,b,c = st.columns(3)
+        a.metric("Deuda vencida · ≥30 días",fmt(row.deuda_30_mas,2),help="Suma de los tramos vencidos desde 30 días. No incluye Subtotal I.")
+        b.metric("Estado del suministro",row.estado_suministro)
+        c.metric("Tiene deuda", "Sí" if row.tiene_deuda else "No",help="Sí cuando la suma vencida desde 30 días es positiva.")
+        debt_detail = pd.DataFrame([
+            ("Vencido 30 días",row.deuda_30),
+            ("Vencido 30–60 días",row.deuda_30_60),
+            ("Vencido 60–90 días",row.deuda_60_90),
+            ("Vencido 90–120 días",row.deuda_90_120),
+            ("Vencido 120–270 días",row.deuda_120_270),
+            ("Vencido más de 270 días",row.deuda_270_mas),
+        ],columns=["Antigüedad","Importe"])
+        debt_detail["Importe"] = debt_detail.Importe.map(lambda value: fmt(value,2))
+        with st.expander("Ver deuda por antigüedad"):
+            st.dataframe(debt_detail,hide_index=True,width="stretch")
+            st.caption("Subtotal II se usa para validar la suma, pero no se agrega nuevamente. Los importes anteriores a 30 días y Subtotal I se excluyen.")
 
     left, right = st.columns([1, 1.5])
     with left:

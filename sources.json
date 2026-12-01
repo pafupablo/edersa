@@ -19,6 +19,24 @@
     "worksheet": "Consumo",
     "range": "A:C"
   },
+  "deuda": {
+    "title": "Deuda de usuarios",
+    "id": "1kFvE89C1H5F1_huqDwjp1bvWMLMYpU6gadDSUIoDKJM",
+    "worksheet": "Hoja 1",
+    "range": "A:W",
+    "columns": [
+      "usuario id",
+      "Estado",
+      "Vdo 30 días",
+      "Vdo 30-60",
+      "Vdo 60-90",
+      "Vdo 90-120",
+      "Vdo 120-270",
+      "Vdo 270 días",
+      "Subtotal II"
+    ],
+    "private": true
+  },
   "gps": {
     "title": "Usuarios GPS",
     "id": "13IODHng8lsyWmOamrXoQfIX34lD-lEC_-inOz70O_lI",
