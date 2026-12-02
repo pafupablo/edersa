@@ -8,9 +8,9 @@ import plotly.express as px
 import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
-from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_statistics, label_period, general_consumption_trend, critical_consumption, consumption_type, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_statistics, label_period, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import filter_household_survey_status, pase_filter_label
-from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
+from charts import evolution_chart, individual_history_chart
 from characterization import render_characterization, render_linked_household
 from neighborhoods import render_neighborhoods
 
@@ -365,7 +365,6 @@ elif section == "Usuarios y fichas":
     executed_events = interventions.loc[interventions.vinculo.eq("Confirmado") & ~interventions.duplicado_exacto & interventions.estado.eq("Ejecutada")]
     executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
     view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
-    view["consumo_critico"] = view.apply(lambda item:critical_consumption(item.mediana_usuario,item.consumo_ultimo),axis=1)
     view["tipo_consumo"] = view.apply(lambda item:consumption_type(item.mediana_usuario,item.consumo_ultimo,item.cantidad_consumos),axis=1)
     view["deuda_30_mas_visible"] = view.deuda_30_mas.where(view.deuda_fuente_disponible)
     columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_30_mas_visible": "Deuda ≥30 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
@@ -394,32 +393,21 @@ elif section == "Usuarios y fichas":
     row = view.loc[view.usuario_id.eq(selected_id)].iloc[0]
     st.divider()
     st.markdown(f"### {selected_id}")
-    a, median_card, e = st.columns([1,1.4,1])
-    a.metric("Barrio", row.barrio)
-    full_history = c.loc[c.usuario_id.eq(selected_id)].sort_values("periodo")
-    trend_values = general_consumption_trend(full_history,full_history.periodo).dropna().tolist()
-    critical = row.consumo_critico != "—"
-    with median_card:
-        with st.container(key="individual_median_kpi"):
-            sparkline = trend_sparkline_svg(trend_values)
-            st.markdown('<div style="background:white;border:1px solid #E1E8EF;padding:18px;border-radius:12px;min-height:108px;box-sizing:border-box" title="Mediana de consumos ≥100 en la ventana seleccionada. Tendencia de todo el historial: verde si sube, roja si baja; más intensa según la variación."><div style="color:#5B6E80;font-size:.82rem;margin-bottom:4px">Consumo mediano</div><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span style="font-size:1.9rem;font-weight:600;white-space:nowrap">'+fmt(row.mediana_usuario,2)+'</span><div style="flex:0 0 38%;max-width:110px;height:44px">'+sparkline+'</div></div></div>',unsafe_allow_html=True)
-            if critical:
-                reasons = []
-                if pd.notna(row.mediana_usuario) and row.mediana_usuario > 1000:
-                    reasons.append(f"mediana {fmt(row.mediana_usuario,2)}")
-                if pd.notna(row.consumo_ultimo) and row.consumo_ultimo > 1000:
-                    reasons.append(f"último {fmt(row.consumo_ultimo,2)} ({label_period(latest)})")
-                st.markdown('<div style="background:#FDE2E2;color:#9F1239;border-radius:8px;padding:7px 10px;font-size:.8rem"><b>Consumo crítico</b> · '+html.escape(" · ".join(reasons))+'</div>',unsafe_allow_html=True)
-    e.metric("Mediciones de consumo", fmt(raw_selected_c.usuario_id.eq(selected_id).sum()))
-
-    st.markdown("#### Deuda y semáforos")
-    a,b,c,d = st.columns(4)
-    a.metric("Deuda vencida · ≥30 días",fmt(row.deuda_30_mas,2) if row.deuda_fuente_disponible else "Sin información",help="Suma de los tramos vencidos desde 30 días. No incluye Subtotal I.")
-    with b:
-        signal_card("Estado del suministro",row.estado_suministro)
-    with c:
+    st.markdown("#### Consumo")
+    barrio_col,median_col,type_col,measurements_col = st.columns(4)
+    barrio_col.metric("Barrio", row.barrio)
+    median_col.metric("Consumo mediano",fmt(row.mediana_usuario,2),help="Mediana de consumos ≥100 dentro de la ventana seleccionada.")
+    with type_col:
         signal_card("Tipo de consumo",row.tipo_consumo)
-    d.metric("Tiene deuda", "Sí" if row.tiene_deuda else "No" if row.deuda_fuente_disponible else "Sin información",help="Sí cuando la suma vencida desde 30 días es positiva.")
+    measurements_col.metric("Mediciones de consumo", fmt(raw_selected_c.usuario_id.eq(selected_id).sum()))
+    full_history = c.loc[c.usuario_id.eq(selected_id)].sort_values("periodo")
+
+    st.markdown("#### Deuda")
+    debt_col,status_col,debt_flag_col = st.columns(3)
+    debt_col.metric("Deuda vencida · ≥30 días",fmt(row.deuda_30_mas,2) if row.deuda_fuente_disponible else "Sin información",help="Suma de los tramos vencidos desde 30 días. No incluye Subtotal I.")
+    with status_col:
+        signal_card("Estado del suministro",row.estado_suministro)
+    debt_flag_col.metric("Tiene deuda", "Sí" if row.tiene_deuda else "No" if row.deuda_fuente_disponible else "Sin información",help="Sí cuando la suma vencida desde 30 días es positiva.")
     if not row.deuda_fuente_disponible:
         st.info("Este usuario no está presente en la fuente de deuda. No se interpreta como deuda cero.")
     else:
