@@ -34,7 +34,7 @@ Community Cloud puede poner la aplicación en reposo después de inactividad. El
 
 ## Modelo y significado
 
-## Caracterización de hogares
+## Caracterización hogares
 
 Fuente: Formulario EdERSA de producción. La copia publicada incluye solo las columnas necesarias de Relevamiento Producción y grupo_personas. Los DNI se procesan previamente en un entorno privado y no llegan a Streamlit; la aplicación recibe solamente el vínculo derivado con `Usua_ID`. La selección excluye nombres, teléfonos, correos, fotografías, información de deuda e ingresos.
 
@@ -114,7 +114,7 @@ Fuente: [EdERSA - Base Barrios](https://docs.google.com/spreadsheets/d/1cPeG5cVJ
 
 El gráfico compara los mismos barrios en filas compartidas: a la izquierda, los usuarios registrados desglosados por tipo de consumo; en el centro, servicio registrado y viviendas estimadas sin medidor; y a la derecha, los usuarios por Estado financiero. Los tres paneles van de 0 a 100%: consumo y deuda sobre usuarios registrados, y servicio sobre viviendas estimadas, usadas como aproximación de familias. Las etiquetas interiores muestran porcentajes y al final de cada fila se informa el total de Usuarios EdERSA del barrio para dar escala; las demás cantidades y denominadores se conservan en el cursor. En acceso al servicio, el amarillo representa servicio registrado y el azul la estimación sin medidor. La cobertura se limita al 100% cuando los usuarios superan la estimación. Se puede ordenar, en ambos sentidos, por casos a revisar, usuarios con deuda, porcentaje con servicio registrado, faltante de servicio estimado o usuarios registrados. Los botones Primero/Anterior/Siguiente/Último recorren todos los barrios de a 15 y permiten saltar al inicio o al final; al cambiar filtros u orden se vuelve a la primera página. Las etiquetas muestran Nombre del barrio (ID) y debajo la localidad. El faltante de servicio es una estimación, no un relevamiento directo.
 
-La sección incluye todos los barrios filtrados territorialmente, también los que no tienen usuarios registrados. Caracterización de hogares se encuentra inmediatamente antes de Fuentes y calidad en la navegación. El Tipo PASE vacío se muestra como **No es PASE**, por convención solicitada; se conserva tipo_pase_original y el campo PASE original.
+La sección incluye todos los barrios filtrados territorialmente, también los que no tienen usuarios registrados. La navegación sigue este orden: General, Ficha de usuarios, Barrios, Comparar grupos, Intervenciones, Caracterización hogares y Fuente y metodología. El Tipo PASE vacío se muestra como **No es PASE**, por convención solicitada; se conserva tipo_pase_original y el campo PASE original.
 
 - **Usuarios registrados:** Usua_ID distintos del padrón con RENABAP vinculado.
 - **Consumidores con registro:** usuarios con una medición de consumo válida en el último bimestre disponible, incluidos los valores menores a 100.

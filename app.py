@@ -161,9 +161,9 @@ all_periods = [pd.Timestamp(p) for p in all_periods]
 
 with st.sidebar:
     st.divider()
-    section = st.radio("Navegación", ["Panorama", "Usuarios y fichas", "Comparar grupos", "Intervenciones", "Barrios", "Caracterización de hogares", "Fuentes y calidad"], label_visibility="collapsed", key="navigation")
+    section = st.radio("Navegación", ["General", "Ficha de usuarios", "Barrios", "Comparar grupos", "Intervenciones", "Caracterización hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
     st.divider()
-    st.markdown("#### Selección de encuestas" if section == "Caracterización de hogares" else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
+    st.markdown("#### Selección de encuestas" if section == "Caracterización hogares" else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
     if st.button("Limpiar filtros", width="stretch"):
         for key in list(st.session_state):
             if key.startswith(("filter_", "survey_filter_", "barrio_filter_")):
@@ -184,7 +184,7 @@ with st.sidebar:
         if selected:
             filtered = filtered.loc[filtered[column].isin(selected)]
 
-    if section == "Caracterización de hogares":
+    if section == "Caracterización hogares":
         survey_selected = dataset.surveys.records.copy()
         def survey_filter(label, column):
             global survey_selected
@@ -254,7 +254,7 @@ with st.sidebar:
 
 source_controls(options, mode)
 
-if section == "Caracterización de hogares":
+if section == "Caracterización hogares":
     render_characterization(dataset.surveys, survey_selected, fetched_at, csv_bytes)
     st.stop()
 
@@ -263,17 +263,17 @@ if section == "Barrios":
     st.stop()
 
 st.markdown('<div class="eyebrow">INFORMACIÓN TERRITORIAL Y CONSUMOS</div>', unsafe_allow_html=True)
-st.title({"Panorama": "Una mirada integrada", "Usuarios y fichas": "Del conjunto a cada usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Fuentes y calidad": "Conocer la cobertura"}[section])
+st.title({"General": "Una mirada integrada", "Ficha de usuarios": "Del conjunto a cada usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Fuente y metodología": "Conocer la cobertura"}[section])
 st.markdown('<p class="intro">Explorá los usuarios registrados, su contexto barrial y sus consumos. Los filtros de la izquierda se aplican a todas las vistas.</p>', unsafe_allow_html=True)
 st.markdown(f'<span class="badge">{html.escape(mode)} · {fmt(len(filtered))} usuarios seleccionados</span>', unsafe_allow_html=True)
 st.caption("Unidad de análisis actual: usuario/suministro (Usua_ID). Estas fuentes no permiten confirmar un hogar por registro. PASE es una característica del barrio, no una intervención individual acreditada.")
 
-if section not in ("Fuentes y calidad", "Intervenciones") and filtered.empty:
+if section not in ("Fuente y metodología", "Intervenciones") and filtered.empty:
     st.info("No hay usuarios con esta combinación. Modificá los filtros o usá ‘Limpiar filtros’.")
     st.stop()
 
 periods = all_periods
-if section not in ("Fuentes y calidad", "Intervenciones") and all_periods:
+if section not in ("Fuente y metodología", "Intervenciones") and all_periods:
     if len(all_periods) > 1:
         start, end = st.select_slider("Períodos consumidos", options=all_periods, value=(all_periods[0], all_periods[-1]), format_func=label_period, key="consumed_period_window")
         periods = [p for p in all_periods if start <= p <= end]
@@ -286,7 +286,7 @@ latest = periods[-1] if periods else None
 latest_c = selected_c.loc[selected_c.periodo.eq(latest)] if latest is not None else selected_c
 latest_raw = raw_selected_c.loc[raw_selected_c.periodo.eq(latest)] if latest is not None else raw_selected_c
 tenure_snapshot = user_tenure_snapshot(filtered, latest) if latest is not None else filtered.copy()
-if section not in ("Fuentes y calidad", "Intervenciones"):
+if section not in ("Fuente y metodología", "Intervenciones"):
     st.caption("Estadísticas: solo consumos ≥100; los menores a 100 se conservan en las fichas. Período consumido = los dos meses anteriores al mes facturado: feb-26 → dic-25 / ene-26. No se imputan faltantes como cero.")
 
 
@@ -304,7 +304,7 @@ def distribution(df, column, title, key, top=12):
         st.caption(f"Se muestran las {top} categorías con más usuarios de {len(table)}.")
 
 
-if section == "Panorama":
+if section == "General":
     st.write("")
     a, b, d, e = st.columns(4)
     a.metric("Usuarios seleccionados", fmt(len(filtered)))
@@ -361,7 +361,7 @@ if section == "Panorama":
             evolution_display[column] = evolution_display[column].map(lambda value: fmt(value, 0))
         st.dataframe(evolution_display, hide_index=True, width="stretch")
 
-elif section == "Usuarios y fichas":
+elif section == "Ficha de usuarios":
     metrics = latest_raw[["usuario_id", "consumo"]].rename(columns={"consumo": "consumo_ultimo"})
     view = filtered.merge(metrics, on="usuario_id", how="left", validate="one_to_one")
     medians = selected_c.groupby("usuario_id").consumo.median()
@@ -484,7 +484,7 @@ elif section == "Usuarios y fichas":
     st.markdown("#### Encuesta residencial vinculada")
     household_surveys = dataset.surveys.records.loc[dataset.surveys.records.residencial & dataset.surveys.records.usuario_id.eq(selected_id)].sort_values("fecha_encuesta", ascending=False)
     if household_surveys.empty:
-        st.caption("Sin encuesta residencial con NIS o DNI confirmado para este usuario. La caracterización territorial completa está disponible en Caracterización de hogares.")
+        st.caption("Sin encuesta residencial con NIS o DNI confirmado para este usuario. La caracterización territorial completa está disponible en Caracterización hogares.")
     else:
         survey_row = household_surveys.iloc[0]
         render_linked_household(survey_row)
