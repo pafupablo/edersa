@@ -61,13 +61,18 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         self.assertEqual(row.usuarios_con_dato_deuda, 5)
         self.assertEqual(row.usuarios_con_deuda, 4)
         self.assertEqual(row.deuda_total, 200)
+        self.assertEqual(row.usuarios_deuda_60_mas, 2)
+        self.assertEqual(row.deuda_media_60_mas, 100)
+        self.assertEqual(row.usuarios_sin_deuda, 1)
         self.assertEqual(row.incidencia_deuda_pct, 80)
+        self.assertEqual(row.cobertura_servicio_pct, 50)
         self.assertEqual(row.deudas_incobrables, 1)
         self.assertEqual(row.deudas_vencidas, 1)
         self.assertEqual(row.deudas_recientes, 2)
         self.assertEqual(row.deudores_conectados, 1)
         self.assertEqual(row.deudores_suspendidos, 1)
         self.assertEqual(row.deudores_aviso_corte, 1)
+        self.assertEqual(row.deudores_otro_suministro, 3)
 
     def test_chart_shows_critical_users_in_red(self):
         table, _, _ = neighborhood_indicators(self.users, self.consumption, self.neighborhoods)
@@ -76,7 +81,19 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
 
         critical_trace = next(trace for trace in figure.data if trace.name == "Crítico · mediana >1.000")
         self.assertEqual(critical_trace.marker.color, "#D13C42")
-        self.assertEqual(list(critical_trace.text), [1])
+        self.assertEqual(list(critical_trace.text), [20.0])
+        financial_trace = next(trace for trace in figure.data if trace.name == "Incobrable +270")
+        self.assertEqual(financial_trace.marker.color, "#A51E35")
+        self.assertEqual(list(financial_trace.text), [20.0])
+        connected_trace = next(trace for trace in figure.data if trace.name == "Con servicio registrado")
+        missing_trace = next(trace for trace in figure.data if trace.name == "Sin medidor · estimación")
+        self.assertEqual(connected_trace.marker.color, "#FFC600")
+        self.assertEqual(missing_trace.marker.color, "#30598F")
+        self.assertEqual(list(connected_trace.text), [50.0])
+        self.assertEqual(list(missing_trace.text), [50.0])
+        self.assertIn("Estado financiero", [annotation.text for annotation in figure.layout.annotations])
+        self.assertIn("Usuarios<br>EdERSA", [annotation.text for annotation in figure.layout.annotations])
+        self.assertIn("5", [annotation.text for annotation in figure.layout.annotations])
 
 
 if __name__ == "__main__":

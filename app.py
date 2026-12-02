@@ -8,7 +8,7 @@ import plotly.express as px
 import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
-from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import filter_household_survey_status, pase_filter_label
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
 from characterization import render_characterization, render_linked_household
@@ -507,6 +507,17 @@ elif section == "Comparar grupos":
     else:
         observations, stats = group_statistics(c, compare_users, group, periods)
         color_map = {name: COLORS[i] for i, name in enumerate(selected_groups)}
+        debt_stats = group_debt_statistics(compare_users, group).set_index("grupo").reindex(selected_groups).reset_index()
+        st.markdown("#### Nivel de deuda media por grupo")
+        fig = px.bar(debt_stats, x="deuda_media_60_mas", y="grupo", orientation="h", color="grupo",
+                     color_discrete_map=color_map, text="deuda_media_60_mas",
+                     custom_data=["usuarios_deuda_60_mas", "usuarios_con_deuda", "usuarios", "incidencia_deuda_pct"],
+                     labels={"grupo": chosen, "deuda_media_60_mas": "Media de importe vencido +60"})
+        fig.update_traces(texttemplate="%{text:,.0f}", textposition="inside", insidetextanchor="end", textfont_color="white",
+                          hovertemplate="Media +60: %{x:,.2f}<br>Usuarios con saldo +60: %{customdata[0]:,.0f}<br>Usuarios con deuda: %{customdata[1]:,.0f}<br>Usuarios del grupo: %{customdata[2]:,.0f}<br>Incidencia de deuda: %{customdata[3]:,.2f}%<extra>%{fullData.name}</extra>")
+        fig.update_layout(showlegend=False, yaxis={"categoryorder":"array", "categoryarray":selected_groups[::-1]})
+        chart(fig, "group_debt_average", height=max(300, len(selected_groups)*42+90), top_margin=20)
+        st.caption("Media calculada solo entre usuarios con saldo positivo de 60 días o más. Incluye los tramos 60-90, 90-120, 120-270 y +270; no incluye deuda reciente ni Subtotal I. El cursor muestra los denominadores de cada grupo.")
         st.markdown("#### Evolución del consumo de cada grupo")
         metric = st.radio("Estadístico de la evolución", ["Mediana", "Media"], horizontal=True, key="compare_metric")
         metric_col = "mediana" if metric == "Mediana" else "media"
