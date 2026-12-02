@@ -275,6 +275,8 @@ def build_dataset(raw):
     for source, target in DEBT_BUCKETS.items():
         debt[target] = debt[source].map(number).fillna(0.0)
     debt["deuda_subtotal_ii"] = debt["Subtotal II"].map(number).fillna(0.0)
+    comp_deuda_source = next((column for column in debt.columns if fold(column) in {"comp deuda", "comp. deuda"}), None)
+    debt["comp_deuda"] = debt[comp_deuda_source].map(number) if comp_deuda_source else float("nan")
     debt_columns = list(DEBT_BUCKETS.values())
     debt["deuda_30_mas"] = debt[debt_columns].sum(axis=1)
     positive_debt = debt[debt_columns].clip(lower=0)
@@ -289,7 +291,7 @@ def build_dataset(raw):
     debt_without_user = debt.loc[~debt["usuario id"].isin(u.usuario_id)].copy()
     debt_bad_subtotal = debt.loc[debt.diferencia_subtotal.abs().gt(0.02)].copy()
     debt_negative = debt.loc[debt.deuda_30_mas.lt(0)].copy()
-    debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "deuda_positiva_bruta", "deuda_90_mas", "deuda_90_mas_pct", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
+    debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "deuda_positiva_bruta", "deuda_90_mas", "deuda_90_mas_pct", "comp_deuda", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
     debt_map["deuda_fuente_disponible"] = True
     u = u.merge(debt_map, on="usuario_id", how="left", validate="one_to_one")
     u["deuda_fuente_disponible"] = u.deuda_fuente_disponible.fillna(False).astype(bool)

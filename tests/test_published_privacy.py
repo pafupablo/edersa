@@ -58,6 +58,18 @@ class PublishedPrivacyTests(unittest.TestCase):
         self.assertTrue(aging.notna().all())
         self.assertTrue(aging.between(0, 100).all())
         self.assertTrue(set(dataset.users.loc[dataset.users.estado_codigo.notna(), "estado_suministro"]).issubset({"Conectado", "Aviso de corte", "Suspendido", "Corte"}))
+        self.assertTrue(dataset.users.comp_deuda.isna().all())
+
+    def test_optional_debt_receipt_count_is_used_without_estimation(self):
+        raw, _ = load_local()
+        raw["deuda"][0].append("Comp deuda")
+        for index, row in enumerate(raw["deuda"][1:]):
+            row.append("4" if index == 0 else "")
+
+        dataset = build_dataset(raw)
+
+        self.assertEqual(dataset.users.loc[dataset.users.usuario_id.eq(raw["deuda"][1][0]), "comp_deuda"].iloc[0], 4)
+        self.assertTrue(dataset.users.loc[dataset.users.usuario_id.eq(raw["deuda"][2][0]), "comp_deuda"].isna().all())
 
 
 if __name__ == "__main__":

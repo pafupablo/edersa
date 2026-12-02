@@ -140,7 +140,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "debt-aging-v8")
+        dataset, fetched_at = cached_load(mode, "debt-receipts-v9")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -422,13 +422,14 @@ elif section == "Usuarios y fichas":
     measurements_col.metric("Mediciones de consumo", fmt(raw_selected_c.usuario_id.eq(selected_id).sum()))
 
     st.markdown("#### Deuda")
-    debt_state_col, debt_col, aging_col = st.columns(3)
+    debt_state_col, debt_col, aging_col, receipts_col = st.columns(4)
     debt_state = "Con deuda" if row.tiene_deuda else "Sin deuda" if row.deuda_fuente_disponible else UNKNOWN
     with debt_state_col:
         signal_card("Estado de deuda", debt_state)
     debt_col.metric("Deuda vencida · ≥30 días", fmt(row.deuda_30_mas, 2) if row.deuda_fuente_disponible else "Sin información", help="Suma neta de los tramos vencidos desde 30 días. No incluye Subtotal I.")
     aging_value = f"{fmt(row.deuda_90_mas_pct, 2)}%" if row.tiene_deuda and pd.notna(row.deuda_90_mas_pct) else "No aplica" if row.deuda_fuente_disponible else "Sin información"
     aging_col.metric("Deuda con 90 días o más", aging_value, help="Porcentaje del saldo positivo vencido que está en los tramos de 90 días o más. Los créditos o ajustes negativos no reducen esta proporción.")
+    receipts_col.metric("Comprobantes adeudados", fmt(row.comp_deuda) if pd.notna(row.comp_deuda) else "Sin información", help="Cantidad informada en la columna Comp deuda. No se estima a partir de los tramos de antigüedad.")
     if not row.deuda_fuente_disponible:
         st.info("Este usuario no está presente en la fuente de deuda. No se interpreta como deuda cero.")
     else:
