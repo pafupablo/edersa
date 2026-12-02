@@ -95,6 +95,7 @@ HEADERS = {
     "gps": ["Usua_ID", "NIS", "Subt_coord", "Sibt_coord"],
     "consumo": ["Usua_ID", "Bimestre", "Consumo"],
     "deuda": ["usuario id", "Estado", *DEBT_BUCKETS, "Subtotal II"],
+    "deuda_comprobantes": ["Id usuario", "Comp deuda"],
     "barrios": ["Tipo de barrio", "Ingresó en PASE", "Situacion PASE", "Es barrio renabap?", "id renabap", "nombre del barrio", "viviendas", "departamento", "localidad"],
 }
 
@@ -248,16 +249,18 @@ def build_dataset(raw):
     u, c, g, b = [frames[k].copy() for k in ("usuarios", "consumo", "gps", "barrios")]
     altas = frames["usuarios_alta"].copy()
     debt = frames["deuda"].copy()
+    debt_receipts = frames["deuda_comprobantes"].copy()
     counts = {key: max(len(rows) - 1, 0) for key, rows in raw.items()}
     counts.update({key: len(values) for key, values in frames.items()})
     for df in (u, c, g):
         df["Usua_ID"] = df["Usua_ID"].map(identifier)
     debt["usuario id"] = debt["usuario id"].map(identifier)
+    debt_receipts["Id usuario"] = debt_receipts["Id usuario"].map(identifier)
     for df in (u, g):
         df["NIS"] = df["NIS"].map(identifier)
     u["id_renabap por poligono"] = u["id_renabap por poligono"].map(identifier)
     b["id renabap"] = b["id renabap"].map(identifier)
-    for df, col, name in ((u, "Usua_ID", "Usuarios general"), (g, "Usua_ID", "Usuarios GPS"), (b, "id renabap", "Barrios"), (debt, "usuario id", "Deuda")):
+    for df, col, name in ((u, "Usua_ID", "Usuarios general"), (g, "Usua_ID", "Usuarios GPS"), (b, "id renabap", "Barrios"), (debt, "usuario id", "Deuda"), (debt_receipts, "Id usuario", "Comprobantes de deuda")):
         unique_key(df, col, name)
 
     b = b.rename(columns={"id renabap": "renabap", "nombre del barrio": "barrio", "localidad": "localidad", "departamento": "departamento_barrio", "Ingresó en PASE": "pase_barrio", "Tipo de barrio": "tipo_pase", "Situacion PASE": "situacion_pase", "Es barrio renabap?": "es_renabap", "viviendas": "viviendas_estimadas"})
@@ -277,6 +280,7 @@ def build_dataset(raw):
     debt["deuda_subtotal_ii"] = debt["Subtotal II"].map(number).fillna(0.0)
     comp_deuda_source = next((column for column in debt.columns if fold(column) in {"comp deuda", "comp. deuda"}), None)
     debt["comp_deuda"] = debt[comp_deuda_source].map(number) if comp_deuda_source else float("nan")
+    debt_receipts["comp_deuda_comprobantes"] = debt_receipts["Comp deuda"].map(number)
     debt_columns = list(DEBT_BUCKETS.values())
     debt["deuda_30_mas"] = debt[debt_columns].sum(axis=1)
     debt["deuda_60_mas"] = debt[["deuda_60_90", "deuda_90_120", "deuda_120_270", "deuda_270_mas"]].sum(axis=1)
@@ -293,16 +297,21 @@ def build_dataset(raw):
     debt["estado_suministro"] = debt.estado_codigo.map(lambda code: DEBT_STATUS_LABELS.get(code, code or UNKNOWN))
     debt["diferencia_subtotal"] = debt.deuda_30_mas - debt.deuda_subtotal_ii
     debt_without_user = debt.loc[~debt["usuario id"].isin(u.usuario_id)].copy()
+    debt_receipts_without_user = debt_receipts.loc[~debt_receipts["Id usuario"].isin(u.usuario_id)].copy()
     debt_bad_subtotal = debt.loc[debt.diferencia_subtotal.abs().gt(0.02)].copy()
     debt_negative = debt.loc[debt.deuda_30_mas.lt(0)].copy()
     debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", "estado_deuda", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "deuda_60_mas", "deuda_positiva_bruta", "deuda_90_mas", "deuda_90_mas_pct", "comp_deuda", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
     debt_map["deuda_fuente_disponible"] = True
     u = u.merge(debt_map, on="usuario_id", how="left", validate="one_to_one")
+    receipt_map = debt_receipts[["Id usuario", "comp_deuda_comprobantes"]].rename(columns={"Id usuario": "usuario_id"})
+    u = u.merge(receipt_map, on="usuario_id", how="left", validate="one_to_one")
+    u["comp_deuda"] = u.comp_deuda.combine_first(u.pop("comp_deuda_comprobantes"))
     u["deuda_fuente_disponible"] = u.deuda_fuente_disponible.fillna(False).astype(bool)
-    u["tiene_deuda"] = u.deuda_fuente_disponible
     u["estado_deuda"] = u.estado_deuda.fillna("Sin deuda")
+    u["tiene_deuda"] = u.deuda_fuente_disponible | u.comp_deuda.gt(0)
+    u.loc[~u.deuda_fuente_disponible & u.comp_deuda.gt(0), "estado_deuda"] = "Deuda reciente"
     u["deuda_60_mas"] = u.deuda_60_mas.fillna(0.0)
-    u.loc[~u.deuda_fuente_disponible, "comp_deuda"] = 0.0
+    u.loc[~u.tiene_deuda, "comp_deuda"] = 0.0
     u["estado_suministro"] = u.estado_suministro.fillna(UNKNOWN)
     altas = altas.rename(columns={"Usua_ID": "usuario_id", "Alta": "alta_fuente"})
     altas["usuario_id"] = altas.usuario_id.map(identifier)
@@ -360,6 +369,7 @@ def build_dataset(raw):
         "NIS diferente entre fuentes": u.loc[mismatch, ["usuario_id", "nis", "nis_gps"]],
         "NIS repetido en usuarios": u.loc[u.nis_repetido, ["usuario_id", "nis"]],
         "Deuda sin usuario": debt_without_user,
+        "Comprobantes de deuda sin usuario": debt_receipts_without_user,
         "Deuda con subtotal II diferente": debt_bad_subtotal,
         "Saldo vencido negativo": debt_negative,
     }
@@ -378,10 +388,11 @@ def build_dataset(raw):
         {"Control": "GPS sin usuario", "Cantidad": len(issues["GPS sin usuario"]), "Criterio": "No se crean hogares a partir de estos puntos."},
         {"Control": "NIS diferente entre fuentes", "Cantidad": int(mismatch.sum()), "Criterio": "Cruce por Usua_ID; revisar discrepancia."},
         {"Control": "Usuarios con NIS repetido", "Cantidad": int(u.nis_repetido.sum()), "Criterio": "No unir por NIS ni interpretar como hogares distintos confirmados."},
-        {"Control": "Usuarios sin deuda", "Cantidad": int((~u.deuda_fuente_disponible).sum()), "Criterio": "No figuran en el listado de deuda y se clasifican como Sin deuda."},
-        {"Control": "Usuarios incluidos en el listado de deuda", "Cantidad": int(u.tiene_deuda.sum()), "Criterio": "La presencia en el listado indica deuda, aunque sea reciente y todavía no supere 60 días."},
+        {"Control": "Usuarios sin deuda", "Cantidad": int((~u.tiene_deuda).sum()), "Criterio": "No figuran con tramos de deuda ni con comprobantes adeudados y se clasifican como Sin deuda."},
+        {"Control": "Usuarios incluidos en el listado de deuda", "Cantidad": int(u.tiene_deuda.sum()), "Criterio": "La presencia en los tramos o una cantidad positiva de comprobantes indica deuda, aunque sea reciente y todavía no supere 60 días."},
         {"Control": "Usuarios con deuda vencida mayor a 60 días", "Cantidad": int(u.estado_deuda.isin(["Deuda vencida", "Incobrable +270"]).sum()), "Criterio": "Saldo positivo en alguno de los tramos desde 60 días."},
         {"Control": "Deudas sin usuario", "Cantidad": len(debt_without_user), "Criterio": "El Usua_ID no existe en el padrón principal y no se incorpora al universo."},
+        {"Control": "Comprobantes de deuda sin usuario", "Cantidad": len(debt_receipts_without_user), "Criterio": "El Id usuario de la fuente de comprobantes no existe en el padrón principal."},
         {"Control": "Subtotal II diferente de los tramos vencidos", "Cantidad": len(debt_bad_subtotal), "Criterio": "Se calcula la deuda desde los tramos de 30 días o más; Subtotal II se usa solo como control."},
         {"Control": "Saldos vencidos negativos", "Cantidad": len(debt_negative), "Criterio": "Se conservan como saldo o crédito de la fuente y no se cuentan como usuarios con deuda."},
     ])

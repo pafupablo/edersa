@@ -35,7 +35,7 @@ def neighborhood_indicators(users, consumption, neighborhoods):
         debt_available = bool(getattr(user, "deuda_fuente_disponible", False))
         debt_amount = getattr(user, "deuda_60_mas", 0.0)
         debt_amount = debt_amount if pd.notna(debt_amount) else 0.0
-        has_debt = debt_available
+        has_debt = bool(getattr(user, "tiene_deuda", debt_available))
         debt_status = getattr(user, "estado_deuda", "Deuda reciente" if debt_available else "Sin deuda")
         supply_status = getattr(user, "estado_suministro", "Sin información")
         known_supply_statuses = {"Conectado", "Aviso de corte", "Suspendido", "Corte"}

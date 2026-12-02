@@ -37,6 +37,17 @@
     ],
     "private": true
   },
+  "deuda_comprobantes": {
+    "title": "Comprobantes de deuda",
+    "id": "16FNcv2-SC5rvNmORCR1PJVNpjJqmcEmjeuHP1ugdPMw",
+    "worksheet": "Hoja 2",
+    "range": "A:C",
+    "columns": [
+      "Id usuario",
+      "Comp deuda"
+    ],
+    "private": true
+  },
   "gps": {
     "title": "Usuarios GPS",
     "id": "13IODHng8lsyWmOamrXoQfIX34lD-lEC_-inOz70O_lI",

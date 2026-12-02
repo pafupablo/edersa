@@ -66,17 +66,17 @@ El vínculo con el padrón usa NIS exacto y RENABAP cuando está disponible. Un 
 
 ### Deuda vencida y estado del suministro
 
-Fuente privada: planilla **Deuda**, pestaña `Hoja 1`. La copia publicada conserva únicamente `usuario id`, `Estado`, los seis tramos vencidos desde 30 días y `Subtotal II`. No publica nombre, persona, cuenta, importes anteriores a 30 días ni `Subtotal I`.
+Fuentes privadas: planilla **Deuda**, pestaña `Hoja 1`, para estado del suministro y tramos de antigüedad; y **Usuarios Alta y Deuda**, pestaña `Hoja 2`, para `Comp deuda`. La copia publicada conserva únicamente los identificadores técnicos y las columnas necesarias. No publica nombre, persona, cuenta, importes anteriores a 30 días ni `Subtotal I`.
 
 El importe de deuda vencida se calcula sumando `Vdo 60-90`, `Vdo 90-120`, `Vdo 120-270` y `Vdo 270 días`. Los tramos `Vdo 30 días` y `Vdo 30-60` se consideran deuda reciente y no entran en ese importe. `Subtotal II` se usa solo como control y no se agrega nuevamente.
 
-El Estado financiero se determina por prioridad: **Incobrable +270** cuando hay saldo positivo en ese tramo; **Deuda vencida** cuando hay saldo positivo de más de 60 días; **Deuda reciente** para los demás usuarios presentes en el listado; y **Sin deuda** para quienes no figuran en el listado. La ausencia ya no se interpreta como falta de información. Este estado también está disponible como filtro de usuarios.
+El Estado financiero se determina por prioridad: **Incobrable +270** cuando hay saldo positivo en ese tramo; **Deuda vencida** cuando hay saldo positivo de más de 60 días; **Deuda reciente** para los demás usuarios presentes en los tramos o con `Comp deuda` positivo; y **Sin deuda** para quienes no tienen tramos ni comprobantes adeudados. La ausencia ya no se interpreta como falta de información. Este estado también está disponible como filtro de usuarios.
 
 Los estados de suministro definidos se presentan como **SUSP = Suspendido**, **CONE = Conectado**, **AVIS = Aviso de corte** y **CORT = Corte**. Cualquier otro código se conserva tal como viene de la fuente, sin inventar una interpretación. En Barrios se muestran usuarios presentes en el listado de deuda, incidencia sobre todos los usuarios registrados, importe vencido de más de 60 días y cantidad de casos incobrables.
 
 En la tabla y la ficha de usuario, el estado del suministro usa un semáforo: verde para Conectado, amarillo para Aviso de corte, naranja para Suspendido y rojo para Corte. El tipo de consumo se calcula dentro de la ventana seleccionada: verde para último consumo normal (≥100), amarillo para último consumo bajo (<100), rojo cuando la mediana o el último consumo supera 1.000 y gris cuando falta el dato reciente o todo el historial.
 
-La ficha admite la columna opcional `Comp deuda` como cantidad de comprobantes adeudados. La copia publicada actual todavía no contiene esa columna, por lo que muestra **Sin información**. No se interpreta la cantidad de tramos con saldo como cantidad de facturas ni se estima un valor.
+La ficha cruza `Comp deuda` por Id usuario y lo presenta como cantidad de comprobantes adeudados. No se interpreta la cantidad de tramos con saldo como cantidad de facturas ni se estima un valor.
 
 La ficha usa como indicador de gravedad el **porcentaje de la deuda positiva con 90 días o más**. La composición se calcula sobre los saldos positivos de cada tramo para que una nota de crédito o un ajuste negativo no reduzca artificialmente el peso de la deuda antigua. No se calcula una media ponderada de días porque el último tramo es abierto (`más de 270 días`) y obligaría a asignarle una antigüedad inventada.
 
