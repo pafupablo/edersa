@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from model import format_tenure, user_date, user_tenure_snapshot
+from model import consumption_type, format_tenure, user_date, user_tenure_snapshot
 
 
 class UserTenureTests(unittest.TestCase):
@@ -35,6 +35,15 @@ class UserTenureTests(unittest.TestCase):
         self.assertEqual(format_tenure(13), "1 año y 1 mes")
         self.assertEqual(format_tenure(24), "2 años")
         self.assertEqual(format_tenure(float("nan")), "Sin información")
+
+
+class UserConsumptionTypeTests(unittest.TestCase):
+    def test_classifies_user_consumption_for_traffic_light(self):
+        self.assertEqual(consumption_type(500, 650, 3), "Consumo normal")
+        self.assertEqual(consumption_type(float("nan"), 75, 1), "Consumo bajo")
+        self.assertEqual(consumption_type(1200, 650, 3), "Consumo crítico")
+        self.assertEqual(consumption_type(500, float("nan"), 2), "Sin dato reciente")
+        self.assertEqual(consumption_type(float("nan"), float("nan"), 0), "Sin historial")
 
 
 if __name__ == "__main__":

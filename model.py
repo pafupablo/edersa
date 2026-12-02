@@ -65,6 +65,15 @@ def critical_consumption(median, latest):
     return " y ".join(reasons) if reasons else "—"
 
 
+def consumption_type(median, latest, readings_count):
+    """Clasificación semafórica del usuario dentro de la ventana seleccionada."""
+    if critical_consumption(median, latest) != "—":
+        return "Consumo crítico"
+    if pd.notna(latest):
+        return "Consumo bajo" if latest < MIN_CONSUMPTION else "Consumo normal"
+    return "Sin dato reciente" if readings_count else "Sin historial"
+
+
 def general_consumption_trend(history, periods):
     """Linear fit to all eligible user history, without extrapolation."""
     eligible = history.loc[history.consumo.ge(MIN_CONSUMPTION)].dropna(subset=["periodo","consumo"]).sort_values("periodo")

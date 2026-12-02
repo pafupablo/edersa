@@ -83,7 +83,7 @@ def neighborhood_comparison_chart(visible):
                         subplot_titles=("Tipo de consumo", "Acceso al servicio"))
     fig.update_annotations(font_size=12)
     categories = [
-        ("usuarios_estadistica_grafico","Consumo ≥100","#30598F"),
+        ("usuarios_estadistica_grafico","Consumo ≥100","#2E7D32"),
         ("otros_registrados_grafico","Bajo aislado / sin dato reciente","#CFD9E6"),
         ("bajo_persistente_grafico","Consumo <100 por ≥4 meses","#FFC600"),
         ("sin_historial_grafico","Sin registros de consumo","#8F6A6C"),

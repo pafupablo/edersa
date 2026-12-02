@@ -72,6 +72,10 @@ La deuda de cada usuario se calcula sumando `Vdo 30 días`, `Vdo 30-60`, `Vdo 60
 
 Los estados definidos se presentan como **SUSP = Suspendido**, **CONE = Conectado**, **AVIS = Aviso de corte** y **CORT = Corte**. Cualquier otro código se conserva tal como viene de la fuente, sin inventar una interpretación. El estado puede usarse como filtro de usuarios. En Barrios se muestran usuarios con deuda, incidencia sobre usuarios con dato, cobertura de la fuente, importe vencido y estado entre los deudores.
 
+En la tabla y la ficha de usuario, el estado del suministro usa un semáforo: verde para Conectado, amarillo para Aviso de corte, naranja para Suspendido y rojo para Corte. El tipo de consumo se calcula dentro de la ventana seleccionada: verde para último consumo normal (≥100), amarillo para último consumo bajo (<100), rojo cuando la mediana o el último consumo supera 1.000 y gris cuando falta el dato reciente o todo el historial.
+
+La fuente de deuda no incluye cantidad de boletas: solo importes acumulados por tramo de antigüedad. No se interpreta la cantidad de tramos con saldo como cantidad de facturas.
+
 ### Antigüedad de usuarios
 
 La antigüedad se calcula desde `Alta` hasta el cierre del último bimestre consumido de la ventana seleccionada, no hasta la fecha actual. El indicador principal cuenta las altas ocurridas dentro de ese bimestre y muestra su participación entre los usuarios con fecha conocida que ya estaban vigentes al cierre. También informa la mediana de meses completos y distribuye la selección en altas del bimestre, altas previas de hasta seis meses, 7–12 meses, 1–2 años y más de dos años. Las altas posteriores al período se muestran por separado; las fechas faltantes no se imputan. La ficha y la descarga de usuarios conservan la fecha y la antigüedad de referencia.

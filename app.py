@@ -8,7 +8,7 @@ import plotly.express as px
 import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
-from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_statistics, label_period, general_consumption_trend, critical_consumption, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_statistics, label_period, general_consumption_trend, critical_consumption, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import filter_household_survey_status, pase_filter_label
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
 from characterization import render_characterization, render_linked_household
@@ -30,6 +30,10 @@ h1,h2,h3{letter-spacing:-.035em}
 .eyebrow{font-size:.72rem;font-weight:700;letter-spacing:.16em;color:#1B5798;margin-bottom:.4rem}
 .intro{color:#5B6E80;font-size:1rem;max-width:850px;line-height:1.6}
 .badge{display:inline-block;padding:5px 11px;border-radius:20px;background:#FFF3C7;color:#234B7B;font-size:.75rem;font-weight:600}
+.signal-card{background:white;border:1px solid #E1E8EF;padding:18px;border-radius:12px;min-height:108px;box-sizing:border-box}
+.signal-label{color:#5B6E80;font-size:.82rem;margin-bottom:12px}
+.signal-value{display:flex;align-items:center;gap:10px;font-size:1.18rem;font-weight:650;line-height:1.25}
+.signal-dot{width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 4px var(--signal-soft);background:var(--signal-color);flex:0 0 auto}
 [data-testid="stMetric"]{background:white;border:1px solid #E1E8EF;padding:18px;border-radius:12px}
 [data-testid="stMetricLabel"]{color:#5B6E80;font-size:.82rem}
 [data-testid="stMetricValue"]{font-size:1.9rem}
@@ -65,6 +69,35 @@ def median_style(value):
     if value >= 800:
         return "background-color: #FFF0B3; color: #754900; font-weight: bold"
     return ""
+
+
+SIGNAL_COLORS = {
+    "Conectado": ("#2E7D32", "#DFF3E4", "#1F5B31"),
+    "Aviso de corte": ("#EBAE00", "#FFF1BF", "#725000"),
+    "Suspendido": ("#E46F1A", "#FDE8D7", "#8A3B00"),
+    "Corte": ("#D13C42", "#FDE2E2", "#8D1E2B"),
+    "Consumo normal": ("#2E7D32", "#DFF3E4", "#1F5B31"),
+    "Consumo bajo": ("#EBAE00", "#FFF1BF", "#725000"),
+    "Consumo crítico": ("#D13C42", "#FDE2E2", "#8D1E2B"),
+    "Sin dato reciente": ("#7A8793", "#E9EEF2", "#4B5965"),
+    "Sin historial": ("#7A8793", "#E9EEF2", "#4B5965"),
+    UNKNOWN: ("#7A8793", "#E9EEF2", "#4B5965"),
+}
+
+
+def signal_style(value):
+    color, soft, text_color = SIGNAL_COLORS.get(value, SIGNAL_COLORS[UNKNOWN])
+    return f"background-color:{soft};color:{text_color};font-weight:700;border-left:5px solid {color}"
+
+
+def signal_card(label, value):
+    color, soft, text_color = SIGNAL_COLORS.get(value, SIGNAL_COLORS[UNKNOWN])
+    st.markdown(
+        f'<div class="signal-card" style="--signal-color:{color};--signal-soft:{soft}">'
+        f'<div class="signal-label">{html.escape(label)}</div>'
+        f'<div class="signal-value" style="color:{text_color}"><span class="signal-dot"></span>{html.escape(str(value))}</div></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def chart(fig, key=None, height=320, top_margin=15, plot_background="rgba(0,0,0,0)"):
@@ -105,7 +138,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "debt-status-filter-v6")
+        dataset, fetched_at = cached_load(mode, "debt-traffic-lights-v7")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -333,21 +366,22 @@ elif section == "Usuarios y fichas":
     executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
     view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
     view["consumo_critico"] = view.apply(lambda item:critical_consumption(item.mediana_usuario,item.consumo_ultimo),axis=1)
+    view["tipo_consumo"] = view.apply(lambda item:consumption_type(item.mediana_usuario,item.consumo_ultimo,item.cantidad_consumos),axis=1)
     view["deuda_30_mas_visible"] = view.deuda_30_mas.where(view.deuda_fuente_disponible)
-    columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_30_mas_visible": "Deuda ≥30 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "consumo_critico": "Consumo crítico", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
+    columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_30_mas_visible": "Deuda ≥30 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
     listing = view[list(columns)].rename(columns=columns).reset_index(drop=True)
     st.markdown("#### Usuarios de la selección")
     st.caption("Seleccioná una fila para abrir su ficha. También podés buscar por identificador con los filtros.")
-    st.caption("Deuda: suma de los seis tramos vencidos desde 30 días; no incluye Subtotal I. Un guion indica que el usuario no está en la fuente, no deuda cero. Mediana: consumos ≥100 en la ventana seleccionada. Rojo: >1000; amarillo: 800–1000. Cantidad: todos los registros de consumo de esa ventana, incluidos los menores a 100. Consumo crítico: mediana o último valor >1000.")
+    st.caption("Deuda: suma de los seis tramos vencidos desde 30 días; no incluye Subtotal I. Un guion indica que el usuario no está en la fuente, no deuda cero. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
     compact_listing = listing.copy()
-    compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Deuda","≥30 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","crítico"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])
-    styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(lambda value:"background-color:#FDE2E2;color:#9F1239;font-weight:bold" if value != "—" else "",subset=[("Consumo","crítico")]).format({("Deuda","≥30 días"): lambda value: fmt(value, 2), ("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
+    compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Deuda","≥30 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","Tipo"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])
+    styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(signal_style,subset=[("Suministro","Estado"),("Consumo","Tipo")]).format({("Deuda","≥30 días"): lambda value: fmt(value, 2), ("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
     # Posiciones Arrow: el índice oculto ocupa la posición cero.
     configs = {i:st.column_config.Column(width=width) for i,width in enumerate([125,90,105,105,75,75,80,140,115,75,85,155,155],start=1)}
     configs[3] = st.column_config.NumberColumn(width=105,help="Suma de saldos vencidos desde 30 días. Un valor vacío significa que no hay información para ese usuario.",format="%.2f")
     configs[5] = st.column_config.NumberColumn(width=75,help="Mediana de los consumos ≥100 del usuario dentro de la ventana seleccionada.",format="%.2f")
     configs[6] = st.column_config.NumberColumn(width=75,help="Cantidad de registros de consumo en la ventana seleccionada, incluidos los menores a 100.",format="%d")
-    configs[7] = st.column_config.TextColumn(width=100,help="Indica si la mediana, el último consumo o ambos superan 1000. Exactamente 1000 no se considera crítico.")
+    configs[7] = st.column_config.TextColumn(width=110,help="Verde: consumo normal. Amarillo: consumo bajo. Rojo: consumo crítico. Gris: sin dato reciente o sin historial.")
     event = st.dataframe(styled_listing, hide_index=True, width="stretch", height=350, row_height=30, on_select="rerun", selection_mode="single-row", column_config=configs, key="user_table_" + str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum()))
     listing_export = listing.copy()
     listing_export.insert(2, "Fecha de alta", view.fecha_alta.map(lambda value: value.strftime("%d/%m/%Y") if pd.notna(value) else UNKNOWN))
@@ -378,14 +412,17 @@ elif section == "Usuarios y fichas":
                 st.markdown('<div style="background:#FDE2E2;color:#9F1239;border-radius:8px;padding:7px 10px;font-size:.8rem"><b>Consumo crítico</b> · '+html.escape(" · ".join(reasons))+'</div>',unsafe_allow_html=True)
     e.metric("Mediciones de consumo", fmt(raw_selected_c.usuario_id.eq(selected_id).sum()))
 
-    st.markdown("#### Deuda y estado del suministro")
+    st.markdown("#### Deuda y semáforos")
+    a,b,c,d = st.columns(4)
+    a.metric("Deuda vencida · ≥30 días",fmt(row.deuda_30_mas,2) if row.deuda_fuente_disponible else "Sin información",help="Suma de los tramos vencidos desde 30 días. No incluye Subtotal I.")
+    with b:
+        signal_card("Estado del suministro",row.estado_suministro)
+    with c:
+        signal_card("Tipo de consumo",row.tipo_consumo)
+    d.metric("Tiene deuda", "Sí" if row.tiene_deuda else "No" if row.deuda_fuente_disponible else "Sin información",help="Sí cuando la suma vencida desde 30 días es positiva.")
     if not row.deuda_fuente_disponible:
         st.info("Este usuario no está presente en la fuente de deuda. No se interpreta como deuda cero.")
     else:
-        a,b,c = st.columns(3)
-        a.metric("Deuda vencida · ≥30 días",fmt(row.deuda_30_mas,2),help="Suma de los tramos vencidos desde 30 días. No incluye Subtotal I.")
-        b.metric("Estado del suministro",row.estado_suministro)
-        c.metric("Tiene deuda", "Sí" if row.tiene_deuda else "No",help="Sí cuando la suma vencida desde 30 días es positiva.")
         debt_detail = pd.DataFrame([
             ("Vencido 30 días",row.deuda_30),
             ("Vencido 30–60 días",row.deuda_30_60),
