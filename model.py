@@ -468,3 +468,20 @@ def group_statistics(consumption, users, group, periods):
     stats["usuarios"] = pd.to_numeric(stats.grupo.map(groups),errors="coerce").fillna(0).astype("int64")
     stats["cobertura"] = stats.con_dato / stats.usuarios.where(stats.usuarios.gt(0)) * 100
     return observations, stats
+
+
+def group_debt_statistics(users, group):
+    """Comparable +60 debt level and explicit user denominators by group."""
+    snapshot = users[["usuario_id", group, "tiene_deuda", "deuda_60_mas"]].copy()
+    snapshot["deuda_60_mas"] = pd.to_numeric(snapshot.deuda_60_mas, errors="coerce")
+    snapshot["deuda_60_positiva"] = snapshot.deuda_60_mas.where(snapshot.deuda_60_mas.gt(0))
+    result = snapshot.groupby(group, observed=True, dropna=False).agg(
+        usuarios=("usuario_id", "nunique"),
+        usuarios_con_deuda=("tiene_deuda", "sum"),
+        usuarios_deuda_60_mas=("deuda_60_positiva", "count"),
+        deuda_media_60_mas=("deuda_60_positiva", "mean"),
+    ).reset_index().rename(columns={group: "grupo"})
+    for column in ("usuarios", "usuarios_con_deuda", "usuarios_deuda_60_mas"):
+        result[column] = result[column].fillna(0).astype(int)
+    result["incidencia_deuda_pct"] = result.usuarios_con_deuda / result.usuarios.where(result.usuarios.gt(0)) * 100
+    return result

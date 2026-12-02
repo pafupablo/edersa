@@ -39,15 +39,29 @@ def neighborhood_indicators(users, consumption, neighborhoods):
         debt_status = getattr(user, "estado_deuda", "Deuda reciente" if debt_available else "Sin deuda")
         supply_status = getattr(user, "estado_suministro", "Sin información")
         known_supply_statuses = {"Conectado", "Aviso de corte", "Suspendido", "Corte"}
-        records.append({"usuario_id": user.usuario_id, "nis": user.nis, "renabap": user.renabap, "barrio": user.barrio, "localidad": user.localidad, "consumo_ultimo": latest, "mediana_consumo_usuario": user_median, "usuario_critico": critical, "meses_bajos_consecutivos": consecutive * 2, "sin_historial": no_history, "bajo_persistente": persistent, "posible_irregularidad": no_history or persistent, "grafico_consumo_valido": chart_latest_eligible, "grafico_bajo_persistente": chart_persistent, "grafico_sin_historial": chart_no_history, "grafico_otros": chart_other, "estado": status, "deuda_fuente_disponible": debt_available, "deuda_60_mas": debt_amount, "estado_deuda": debt_status, "tiene_deuda": has_debt, "deuda_positiva": max(debt_amount, 0.0) if has_debt else 0.0, "deuda_incobrable": debt_status == "Incobrable +270", "deuda_vencida": debt_status == "Deuda vencida", "deuda_reciente": debt_status == "Deuda reciente", "estado_suministro": supply_status, "deudor_conectado": has_debt and supply_status == "Conectado", "deudor_aviso_corte": has_debt and supply_status == "Aviso de corte", "deudor_suspendido": has_debt and supply_status == "Suspendido", "deudor_corte": has_debt and supply_status == "Corte", "deudor_otro_estado": has_debt and supply_status not in known_supply_statuses})
-    detail = pd.DataFrame(records, columns=["usuario_id","nis","renabap","barrio","localidad","consumo_ultimo","mediana_consumo_usuario","usuario_critico","meses_bajos_consecutivos","sin_historial","bajo_persistente","posible_irregularidad","grafico_consumo_valido","grafico_bajo_persistente","grafico_sin_historial","grafico_otros","estado","deuda_fuente_disponible","deuda_60_mas","estado_deuda","tiene_deuda","deuda_positiva","deuda_incobrable","deuda_vencida","deuda_reciente","estado_suministro","deudor_conectado","deudor_aviso_corte","deudor_suspendido","deudor_corte","deudor_otro_estado"])
+        records.append({"usuario_id": user.usuario_id, "nis": user.nis, "renabap": user.renabap, "barrio": user.barrio, "localidad": user.localidad, "consumo_ultimo": latest, "mediana_consumo_usuario": user_median, "usuario_critico": critical, "meses_bajos_consecutivos": consecutive * 2, "sin_historial": no_history, "bajo_persistente": persistent, "posible_irregularidad": no_history or persistent, "grafico_consumo_valido": chart_latest_eligible, "grafico_bajo_persistente": chart_persistent, "grafico_sin_historial": chart_no_history, "grafico_otros": chart_other, "estado": status, "deuda_fuente_disponible": debt_available, "deuda_60_mas": debt_amount, "estado_deuda": debt_status, "tiene_deuda": has_debt, "deuda_positiva": max(debt_amount, 0.0) if has_debt else 0.0, "deuda_mayor_60": has_debt and debt_amount > 0, "deuda_incobrable": debt_status == "Incobrable +270", "deuda_vencida": debt_status == "Deuda vencida", "deuda_reciente": debt_status == "Deuda reciente", "estado_suministro": supply_status, "deudor_conectado": has_debt and supply_status == "Conectado", "deudor_aviso_corte": has_debt and supply_status == "Aviso de corte", "deudor_suspendido": has_debt and supply_status == "Suspendido", "deudor_corte": has_debt and supply_status == "Corte", "deudor_otro_estado": has_debt and supply_status not in known_supply_statuses})
+    detail = pd.DataFrame(records, columns=["usuario_id","nis","renabap","barrio","localidad","consumo_ultimo","mediana_consumo_usuario","usuario_critico","meses_bajos_consecutivos","sin_historial","bajo_persistente","posible_irregularidad","grafico_consumo_valido","grafico_bajo_persistente","grafico_sin_historial","grafico_otros","estado","deuda_fuente_disponible","deuda_60_mas","estado_deuda","tiene_deuda","deuda_positiva","deuda_mayor_60","deuda_incobrable","deuda_vencida","deuda_reciente","estado_suministro","deudor_conectado","deudor_aviso_corte","deudor_suspendido","deudor_corte","deudor_otro_estado"])
     table = neighborhoods.copy()
     table["etiqueta"] = table.barrio + " · " + table.localidad + " · " + table.renabap
-    aggregation = detail.groupby("renabap").agg(usuarios_registrados=("usuario_id","nunique"), sin_historial=("sin_historial","sum"), bajo_persistente=("bajo_persistente","sum"), posibles_irregulares=("posible_irregularidad","sum"), usuarios_criticos=("usuario_critico","sum"), usuarios_estadistica_grafico=("grafico_consumo_valido","sum"), bajo_persistente_grafico=("grafico_bajo_persistente","sum"), sin_historial_grafico=("grafico_sin_historial","sum"), otros_registrados_grafico=("grafico_otros","sum"), usuarios_con_dato_deuda=("usuario_id","nunique"), usuarios_con_deuda=("tiene_deuda","sum"), deuda_total=("deuda_positiva","sum"), deudas_incobrables=("deuda_incobrable","sum"), deudas_vencidas=("deuda_vencida","sum"), deudas_recientes=("deuda_reciente","sum"), deudores_conectados=("deudor_conectado","sum"), deudores_aviso_corte=("deudor_aviso_corte","sum"), deudores_suspendidos=("deudor_suspendido","sum"), deudores_corte=("deudor_corte","sum"), deudores_otro_estado=("deudor_otro_estado","sum"))
+    aggregation = detail.groupby("renabap").agg(
+        usuarios_registrados=("usuario_id","nunique"), sin_historial=("sin_historial","sum"),
+        bajo_persistente=("bajo_persistente","sum"), posibles_irregulares=("posible_irregularidad","sum"),
+        usuarios_criticos=("usuario_critico","sum"), usuarios_estadistica_grafico=("grafico_consumo_valido","sum"),
+        bajo_persistente_grafico=("grafico_bajo_persistente","sum"), sin_historial_grafico=("grafico_sin_historial","sum"),
+        otros_registrados_grafico=("grafico_otros","sum"), usuarios_con_dato_deuda=("usuario_id","nunique"),
+        usuarios_con_deuda=("tiene_deuda","sum"), usuarios_deuda_60_mas=("deuda_mayor_60","sum"),
+        deuda_total=("deuda_positiva","sum"), deudas_incobrables=("deuda_incobrable","sum"),
+        deudas_vencidas=("deuda_vencida","sum"), deudas_recientes=("deuda_reciente","sum"),
+        deudores_conectados=("deudor_conectado","sum"), deudores_aviso_corte=("deudor_aviso_corte","sum"),
+        deudores_suspendidos=("deudor_suspendido","sum"), deudores_corte=("deudor_corte","sum"),
+        deudores_otro_estado=("deudor_otro_estado","sum"))
     table = table.merge(aggregation,on="renabap",how="left",validate="one_to_one")
-    for column in ("usuarios_registrados","sin_historial","bajo_persistente","posibles_irregulares","usuarios_criticos","usuarios_estadistica_grafico","bajo_persistente_grafico","sin_historial_grafico","otros_registrados_grafico","usuarios_con_dato_deuda","usuarios_con_deuda","deudas_incobrables","deudas_vencidas","deudas_recientes","deudores_conectados","deudores_aviso_corte","deudores_suspendidos","deudores_corte","deudores_otro_estado"):
+    for column in ("usuarios_registrados","sin_historial","bajo_persistente","posibles_irregulares","usuarios_criticos","usuarios_estadistica_grafico","bajo_persistente_grafico","sin_historial_grafico","otros_registrados_grafico","usuarios_con_dato_deuda","usuarios_con_deuda","usuarios_deuda_60_mas","deudas_incobrables","deudas_vencidas","deudas_recientes","deudores_conectados","deudores_aviso_corte","deudores_suspendidos","deudores_corte","deudores_otro_estado"):
         table[column] = table[column].fillna(0).astype(int)
     table["deuda_total"] = table.deuda_total.fillna(0.0)
+    table["deuda_media_60_mas"] = table.deuda_total / table.usuarios_deuda_60_mas.replace(0,float("nan"))
+    table["usuarios_sin_deuda"] = table.usuarios_registrados - table.usuarios_con_deuda
+    table["deudores_otro_suministro"] = table.usuarios_con_deuda - table.deudores_conectados
     table["incidencia_deuda_pct"] = table.usuarios_con_deuda / table.usuarios_registrados.replace(0,float("nan")) * 100
     table["cobertura_deuda_pct"] = table.usuarios_con_dato_deuda / table.usuarios_registrados.replace(0,float("nan")) * 100
     observed = detail.loc[detail.consumo_ultimo.notna()].groupby("renabap").usuario_id.nunique()
@@ -78,11 +92,11 @@ def plot(fig, key, height=530):
 
 
 def neighborhood_comparison_chart(visible):
-    """Shared barrio rows, two percentage panels and a final estimate column."""
+    """Shared barrio rows across consumption, service and financial panels."""
     visible = visible.copy()
     visible["etiqueta"] = [f"{html.escape(str(row.barrio))} ({html.escape(str(row.renabap))})<br>{html.escape(str(row.localidad))}" for row in visible.itertuples()]
-    fig = make_subplots(rows=1,cols=2,shared_yaxes=True,horizontal_spacing=.07,
-                        subplot_titles=("Tipo de consumo", "Acceso al servicio"))
+    fig = make_subplots(rows=1,cols=3,shared_yaxes=True,horizontal_spacing=.06,
+                        subplot_titles=("Tipo de consumo", "Acceso al servicio", "Estado financiero"))
     fig.update_annotations(font_size=12)
     categories = [
         ("usuarios_estadistica_grafico","Consumo ≥100","#2E7D32"),
@@ -94,22 +108,31 @@ def neighborhood_comparison_chart(visible):
     for column,label,color in categories:
         shares = visible[column] / visible.usuarios_registrados.replace(0,float("nan")) * 100
         fig.add_trace(go.Bar(y=visible.etiqueta,x=shares,name=label,
-            orientation="h",marker_color=color,legendgroup="consumo",text=visible[column].where(visible[column].gt(0),""),textposition="inside",
+            orientation="h",marker_color=color,legendgroup="consumo",text=shares.where(shares.gt(0),""),texttemplate="%{text:.1f}%",textposition="inside",
             customdata=list(zip(visible[column],visible.usuarios_registrados)),hovertemplate=f"%{{y}}<br>{label}: %{{customdata[0]:,.0f}} usuarios<br>%{{x:,.2f}}% de %{{customdata[1]:,.0f}} registrados<extra></extra>"),row=1,col=1)
     estimates = visible.viviendas_estimadas.where(visible.viviendas_estimadas.gt(0))
     covered = visible.usuarios_registrados.clip(upper=estimates)
-    for column,label,color in [("usuarios_registrados","Usuarios registrados","#91B2D6"),("sin_medidor_estimado","Sin servicio · estimación","#FFC600")]:
+    for column,label,color in [("usuarios_registrados","Con servicio registrado","#FFC600"),("sin_medidor_estimado","Sin medidor · estimación","#30598F")]:
         shares = (covered if column == "usuarios_registrados" else visible[column]) / estimates * 100
         custom = list(zip(visible[column],visible.viviendas_estimadas,visible.usuarios_registrados))
         fig.add_trace(go.Bar(y=visible.etiqueta,x=shares,name=label,
-            orientation="h",marker_color=color,legendgroup="servicio",text=visible[column].where(visible[column].gt(0),""),textposition="inside",
+            orientation="h",marker_color=color,legendgroup="servicio",text=shares.where(shares.gt(0),""),texttemplate="%{text:.1f}%",textposition="inside",
             customdata=custom,hovertemplate=f"%{{y}}<br>{label}: %{{customdata[0]:,.0f}}<br>Cobertura estimada: %{{x:,.2f}}%<br>Familias estimadas (base viviendas): %{{customdata[1]:,.0f}}<br>Usuarios registrados: %{{customdata[2]:,.0f}}<extra></extra>"),row=1,col=2)
-    for row in visible.itertuples():
-        fig.add_annotation(x=1.04,xref="x2 domain",y=row.etiqueta,yref="y2",text=fmt(row.viviendas_estimadas),showarrow=False,xanchor="left",font=dict(size=11,color="#30598F"))
-    fig.add_annotation(x=1.04,xref="x2 domain",y=1.04,yref="paper",text="Familias<br>estimadas",showarrow=False,xanchor="left",yanchor="bottom",font=dict(size=11,color="#30598F"))
+    financial_categories = [
+        ("usuarios_sin_deuda","Sin deuda","#B7D5AE"),
+        ("deudas_recientes","Deuda reciente","#FFC600"),
+        ("deudas_vencidas","Deuda vencida +60","#E98524"),
+        ("deudas_incobrables","Incobrable +270","#A51E35"),
+    ]
+    for column,label,color in financial_categories:
+        shares = visible[column] / visible.usuarios_registrados.replace(0,float("nan")) * 100
+        fig.add_trace(go.Bar(y=visible.etiqueta,x=shares,name=label,
+            orientation="h",marker_color=color,legendgroup="deuda",text=shares.where(shares.gt(0),""),texttemplate="%{text:.1f}%",textposition="inside",
+            customdata=list(zip(visible[column],visible.usuarios_registrados)),hovertemplate=f"%{{y}}<br>{label}: %{{customdata[0]:,.0f}} usuarios<br>%{{x:,.2f}}% de %{{customdata[1]:,.0f}} registrados<extra></extra>"),row=1,col=3)
     fig.update_layout(barmode="stack",bargap=.28)
     fig.update_xaxes(title_text="Usuarios (%)",range=[0,100],ticksuffix="%",row=1,col=1)
     fig.update_xaxes(title_text="Cobertura estimada (%)",range=[0,100],ticksuffix="%",row=1,col=2)
+    fig.update_xaxes(title_text="Usuarios (%)",range=[0,100],ticksuffix="%",row=1,col=3)
     fig.update_yaxes(categoryorder="array",categoryarray=visible.etiqueta.tolist())
     return fig
 
@@ -142,17 +165,27 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
 
     st.markdown("### Deuda")
     debtors = int(table.usuarios_con_deuda.sum())
-    debt_total = table.deuda_total.sum()
+    debt_mean = scoped.loc[scoped.deuda_60_mas.gt(0),"deuda_60_mas"].mean()
     uncollectible = int(table.deudas_incobrables.sum())
     a,b,c,d = st.columns(4)
-    a.metric("Usuarios con deuda",fmt(debtors),help="Usuarios presentes en el listado de deuda, aunque su deuda todavía no supere 60 días.")
-    b.metric("Incidencia entre usuarios",fmt(debtors / registered * 100 if registered else float("nan"),2)+"%" if registered else "Sin base",help="Usuarios presentes en el listado de deuda sobre todos los usuarios registrados.")
-    c.metric("Importe vencido · >60 días",fmt(debt_total,2),help="Suma de saldos positivos en los tramos de 60 días o más. No incluye deuda reciente ni Subtotal I.")
-    d.metric("Incobrable · +270 días",fmt(uncollectible),help="Usuarios con saldo positivo en el tramo de más de 270 días.")
-    st.caption("Estado de deuda: Incobrable +270 cuando existe saldo positivo en ese tramo; Deuda vencida cuando existe saldo positivo de más de 60 días; Deuda reciente para los demás usuarios del listado; Sin deuda para quienes no figuran en el listado.")
+    a.metric("Con deuda",fmt(debtors),help="Cantidad de usuarios clasificados con Deuda reciente, Deuda vencida o Incobrable +270. Incluye a quienes tienen comprobantes adeudados aunque todavía no registren saldo mayor a 60 días.")
+    b.metric("Incidencia",fmt(debtors / registered * 100 if registered else float("nan"),2)+"%" if registered else "Sin base",help="Porcentaje de usuarios con deuda sobre el total de usuarios registrados en los barrios seleccionados.")
+    c.metric("Media +60",fmt(debt_mean,2),help="Importe vencido promedio por usuario con saldo positivo de 60 días o más. Se suman los saldos positivos de 60-90, 90-120, 120-270 y +270 días y se dividen por la cantidad de usuarios con deuda +60. No incluye deuda reciente ni Subtotal I.")
+    d.metric("Incobrable +270",fmt(uncollectible),help="Cantidad de usuarios con saldo positivo en el tramo de más de 270 días. Estos usuarios se clasifican como Incobrable +270 aunque también tengan deuda en tramos anteriores.")
+    st.caption("Estado de deuda: Incobrable +270 cuando existe saldo positivo en ese tramo; Deuda vencida cuando existe saldo positivo de más de 60 días; Deuda reciente para los demás usuarios con deuda o comprobantes adeudados; Sin deuda cuando no se registra ninguno de esos conceptos.")
+    a,b = st.columns(2)
+    connected_debtors = int(table.deudores_conectados.sum())
+    a.metric("Conectados con deuda",fmt(connected_debtors),help="Usuarios con deuda cuyo estado de suministro es CONE (Conectado).")
+    b.metric("Otro estado con deuda",fmt(debtors-connected_debtors),help="Usuarios con deuda cuyo suministro no está Conectado. Engloba Aviso de corte (AVIS), Suspendido (SUSP), Corte (CORT) y cualquier otro código no definido.")
+    st.markdown("#### Usuarios por estado financiero")
+    a,b,c,d = st.columns(4)
+    a.metric("Sin deuda",fmt(table.usuarios_sin_deuda.sum()),help="Usuarios que no registran deuda en los tramos analizados ni comprobantes adeudados.")
+    b.metric("Reciente",fmt(table.deudas_recientes.sum()),help="Usuarios con deuda de hasta 60 días o con comprobantes adeudados, sin saldo positivo mayor a 60 días.")
+    c.metric("Vencida +60",fmt(table.deudas_vencidas.sum()),help="Usuarios con saldo positivo de más de 60 días, siempre que no tengan saldo en el tramo de más de 270 días.")
+    d.metric("Incobrable +270",fmt(uncollectible),help="Usuarios con saldo positivo en el tramo de más de 270 días. Es la categoría de mayor prioridad.")
 
-    st.markdown("### Consumo y acceso al servicio, barrio por barrio")
-    st.caption("Una fila por barrio: ambos paneles van de 0 a 100%. A la izquierda, tipos de consumo entre usuarios registrados; en rojo, usuarios críticos cuya mediana histórica de consumos válidos es mayor a 1.000. A la derecha, acceso al servicio sobre familias estimadas. Los números dentro de las barras son cantidades. Al final de cada fila figura el total de familias estimadas, usando el dato de viviendas de la fuente.")
+    st.markdown("### Consumo, acceso y estado financiero, barrio por barrio")
+    st.caption("Una fila por barrio: los tres paneles van de 0 a 100%. A la izquierda, tipos de consumo entre usuarios registrados; en el centro, acceso al servicio sobre familias estimadas; y a la derecha, estado financiero entre usuarios registrados. Las etiquetas dentro de las barras muestran porcentajes; las cantidades y denominadores quedan disponibles al pasar el cursor.")
     order = st.radio("Ordenar barrios por",["Cantidad de casos a revisar","Usuarios con deuda","Porcentaje de usuarios","Viviendas sin servicio estimadas","Usuarios registrados"],horizontal=True,key="barrio_ranking")
     sort_column = {"Cantidad de casos a revisar":"posibles_irregulares","Usuarios con deuda":"usuarios_con_deuda","Porcentaje de usuarios":"incidencia_pct","Viviendas sin servicio estimadas":"sin_medidor_estimado","Usuarios registrados":"usuarios_registrados"}[order]
     ordered = table.sort_values([sort_column,"renabap"],ascending=[False,True],na_position="last")
@@ -180,7 +213,7 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     else:
         fig = neighborhood_comparison_chart(visible)
         plot(fig,"barrio_consumption_and_service",max(560,len(visible)*48+300))
-        st.caption("Recorré todos los barrios con las flechas, de a 15 y en el mismo orden en ambos paneles. En rojo se muestran los usuarios con mediana histórica mayor a 1.000, calculada sobre sus consumos ≥100. Cada usuario aparece en una sola categoría. ‘Sin registros de consumo’ significa que existe en el padrón pero no tiene consumo en todo el historial. El gris incluye consumo bajo aislado o ausencia de dato reciente con historial previo.")
+        st.caption("Recorré todos los barrios con las flechas, de a 15 y en el mismo orden en los tres paneles. Cada usuario aparece una sola vez dentro del panel de consumo y una sola vez dentro del panel financiero. En rojo se muestran los usuarios con mediana histórica mayor a 1.000, calculada sobre sus consumos ≥100. ‘Sin registros de consumo’ significa que existe en el padrón pero no tiene consumo en todo el historial.")
     st.caption("Familias estimadas: se usa ‘Viviendas Estimadas’ como aproximación, con un usuario por vivienda. Sin servicio estimado = máximo(viviendas estimadas − usuarios registrados, 0). Si el padrón supera la estimación, la cobertura se muestra en 100% y se conserva la cantidad real de usuarios. Sin estimación válida no se dibuja la barra de acceso. No es una verificación territorial del servicio.")
 
     st.markdown("### Ficha del barrio")
@@ -200,21 +233,24 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
 
     st.markdown("#### Deuda y estado del suministro")
     a,b,c,d = st.columns(4)
-    a.metric("Usuarios con deuda",fmt(row.usuarios_con_deuda))
-    b.metric("Incidencia con deuda",fmt(row.incidencia_deuda_pct,2)+"%" if pd.notna(row.incidencia_deuda_pct) else "Sin base",help="Usuarios presentes en el listado de deuda sobre todos los usuarios registrados.")
-    c.metric("Importe vencido · >60 días",fmt(row.deuda_total,2))
-    d.metric("Incobrable · +270 días",fmt(row.deudas_incobrables))
-    a,b,c,d,e = st.columns(5)
-    a.metric("Conectados con deuda",fmt(row.deudores_conectados))
-    b.metric("Aviso de corte con deuda",fmt(row.deudores_aviso_corte))
-    c.metric("Suspendidos con deuda",fmt(row.deudores_suspendidos))
-    d.metric("Corte con deuda",fmt(row.deudores_corte))
-    e.metric("Otro estado con deuda",fmt(row.deudores_otro_estado),help="Códigos no definidos, conservados sin reinterpretarlos.")
+    a.metric("Con deuda",fmt(row.usuarios_con_deuda),help="Cantidad de usuarios del barrio clasificados con Deuda reciente, Deuda vencida o Incobrable +270.")
+    b.metric("Incidencia",fmt(row.incidencia_deuda_pct,2)+"%" if pd.notna(row.incidencia_deuda_pct) else "Sin base",help="Porcentaje de usuarios con deuda sobre todos los usuarios registrados en este barrio.")
+    c.metric("Media +60",fmt(row.deuda_media_60_mas,2),help="Importe vencido promedio por usuario del barrio con saldo positivo de 60 días o más. No incluye deuda reciente ni Subtotal I.")
+    d.metric("Incobrable +270",fmt(row.deudas_incobrables),help="Cantidad de usuarios del barrio con saldo positivo en el tramo de más de 270 días.")
+    a,b = st.columns(2)
+    a.metric("Conectados con deuda",fmt(row.deudores_conectados),help="Usuarios con deuda cuyo estado de suministro es CONE (Conectado).")
+    b.metric("Otro estado con deuda",fmt(row.deudores_otro_suministro),help="Usuarios con deuda cuyo suministro no está Conectado. Engloba Aviso de corte (AVIS), Suspendido (SUSP), Corte (CORT) y cualquier otro código no definido.")
+    st.markdown("##### Usuarios por estado financiero")
+    a,b,c,d = st.columns(4)
+    a.metric("Sin deuda",fmt(row.usuarios_sin_deuda),help="Usuarios del barrio sin deuda registrada ni comprobantes adeudados.")
+    b.metric("Reciente",fmt(row.deudas_recientes),help="Usuarios con deuda de hasta 60 días o con comprobantes adeudados, sin saldo positivo mayor a 60 días.")
+    c.metric("Vencida +60",fmt(row.deudas_vencidas),help="Usuarios con saldo positivo mayor a 60 días, sin saldo en el tramo de más de 270 días.")
+    d.metric("Incobrable +270",fmt(row.deudas_incobrables),help="Usuarios con saldo positivo en el tramo de más de 270 días.")
 
-    labels = {"renabap":"RENABAP","barrio":"Barrio","localidad":"Localidad","tipo_pase":"Tipo PASE","periodo_consumido":"Período consumido de referencia","viviendas_estimadas":"Viviendas estimadas · fuente","usuarios_registrados":"Usuarios registrados","usuarios_con_deuda":"Usuarios con deuda","incidencia_deuda_pct":"Deuda · % de usuarios registrados","deuda_total":"Importe vencido >60 días","deudas_incobrables":"Incobrable +270 · usuarios","deudas_vencidas":"Deuda vencida · usuarios","deudas_recientes":"Deuda reciente · usuarios","deudores_conectados":"Conectados con deuda","deudores_aviso_corte":"Aviso de corte con deuda","deudores_suspendidos":"Suspendidos con deuda","deudores_corte":"Corte con deuda","deudores_otro_estado":"Otro estado con deuda","consumidores_con_registro":"Usuarios con registro · último período","usuarios_estadistica":"Usuarios con consumo ≥100 · último período","mediana_consumo":"Mediana de consumo · ≥100","usuarios_criticos":"Usuarios críticos · mediana histórica >1.000","bajo_persistente":"Consumo <100 persistente · usuarios","sin_historial":"Sin registros en todo el historial · usuarios","posibles_irregulares":"Casos a revisar · usuarios","incidencia_pct":"Incidencia · % de usuarios registrados","sin_medidor_estimado":"Sin medidor · brecha estimada","brecha_sin_medidor_pct":"Brecha · % de viviendas estimadas","sin_dato_ultimo_con_historia":"Sin dato último período · con historial","usuarios_sobre_estimacion":"Usuarios por encima de viviendas estimadas"}
+    labels = {"renabap":"RENABAP","barrio":"Barrio","localidad":"Localidad","tipo_pase":"Tipo PASE","periodo_consumido":"Período consumido de referencia","viviendas_estimadas":"Viviendas estimadas · fuente","usuarios_registrados":"Usuarios registrados","usuarios_con_deuda":"Usuarios con deuda","usuarios_sin_deuda":"Sin deuda · usuarios","incidencia_deuda_pct":"Deuda · % de usuarios registrados","deuda_media_60_mas":"Media de importe vencido +60 días","deudas_incobrables":"Incobrable +270 · usuarios","deudas_vencidas":"Deuda vencida · usuarios","deudas_recientes":"Deuda reciente · usuarios","deudores_conectados":"Conectados con deuda","deudores_otro_suministro":"Otro estado con deuda","consumidores_con_registro":"Usuarios con registro · último período","usuarios_estadistica":"Usuarios con consumo ≥100 · último período","mediana_consumo":"Mediana de consumo · ≥100","usuarios_criticos":"Usuarios críticos · mediana histórica >1.000","bajo_persistente":"Consumo <100 persistente · usuarios","sin_historial":"Sin registros en todo el historial · usuarios","posibles_irregulares":"Casos a revisar · usuarios","incidencia_pct":"Incidencia · % de usuarios registrados","sin_medidor_estimado":"Sin medidor · brecha estimada","brecha_sin_medidor_pct":"Brecha · % de viviendas estimadas","sin_dato_ultimo_con_historia":"Sin dato último período · con historial","usuarios_sobre_estimacion":"Usuarios por encima de viviendas estimadas"}
     export = table[list(labels)].rename(columns=labels)
     st.markdown("### Todos los barrios de la selección")
-    st.dataframe(export,hide_index=True,width="stretch",column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Importe vencido >60 días":st.column_config.NumberColumn(format="%.2f")})
+    st.dataframe(export,hide_index=True,width="stretch",column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Media de importe vencido +60 días":st.column_config.NumberColumn(format="%.2f")})
     st.download_button("Descargar indicadores por barrio · CSV",csv_bytes(export),"edersa_indicadores_barrios.csv","text/csv")
     cases = scoped.loc[scoped.posible_irregularidad].copy()
     with st.expander("Ver usuarios que cumplen el criterio de revisión"):
@@ -227,8 +263,9 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
         - **Sin consumo:** sin registros válidos en todo el historial disponible. Tener historial y no tener dato en el último período se informa aparte.
         - **Casos a revisar:** unión sin duplicados de bajo consumo persistente y ausencia de historial. Es el criterio solicitado para identificar posibles ‘colgados’, no una constatación de conexión irregular.
         - **Usuarios críticos:** usuarios cuya mediana histórica individual es mayor a 1.000, calculada solo con sus consumos ≥100. En el gráfico se muestran en rojo y se priorizan como una categoría exclusiva, para que cada usuario se cuente una sola vez.
-        - **Usuarios con deuda:** usuarios presentes en el listado de deuda. Quienes no figuran se clasifican como Sin deuda. El importe vencido suma únicamente los tramos de más de 60 días y la incidencia usa como base todos los usuarios registrados.
-        - **Estado del suministro:** CONE se muestra como Conectado, AVIS como Aviso de corte, SUSP como Suspendido y CORT como Corte. Otros códigos se conservan sin asignarles un significado no confirmado.
+        - **Usuarios con deuda:** usuarios clasificados con Deuda reciente, Deuda vencida o Incobrable +270. Quienes no registran deuda ni comprobantes adeudados se clasifican como Sin deuda. La incidencia usa como base todos los usuarios registrados.
+        - **Media +60:** promedio del importe vencido únicamente entre usuarios con saldo positivo de 60 días o más. Suma los tramos 60-90, 90-120, 120-270 y +270; no incluye deuda reciente ni Subtotal I.
+        - **Estado del suministro con deuda:** CONE se muestra como Conectados con deuda. Otro estado con deuda engloba AVIS, SUSP, CORT y cualquier código no definido.
         - **Sin medidor estimado:** máximo(viviendas estimadas − usuarios registrados, 0), barrio por barrio. Los datos no permiten contar medidores ausentes de forma directa.
         - **Mediana:** consumo del último bimestre entre usuarios con valor ≥100. Los valores bajos se usan para las incidencias, pero no para la mediana.
         """)
