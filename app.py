@@ -78,6 +78,9 @@ SIGNAL_COLORS = {
     "Corte": ("#D13C42", "#FDE2E2", "#8D1E2B"),
     "Con deuda": ("#D13C42", "#FDE2E2", "#8D1E2B"),
     "Sin deuda": ("#2E7D32", "#DFF3E4", "#1F5B31"),
+    "Deuda reciente": ("#EBAE00", "#FFF1BF", "#725000"),
+    "Deuda vencida": ("#E46F1A", "#FDE8D7", "#8A3B00"),
+    "Incobrable +270": ("#A51E35", "#F8DDE2", "#741326"),
     "Consumo normal": ("#2E7D32", "#DFF3E4", "#1F5B31"),
     "Consumo bajo": ("#EBAE00", "#FFF1BF", "#725000"),
     "Consumo crítico": ("#D13C42", "#FDE2E2", "#8D1E2B"),
@@ -140,7 +143,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "debt-receipts-v9")
+        dataset, fetched_at = cached_load(mode, "debt-status-v10")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -169,9 +172,11 @@ with st.sidebar:
 
     filtered = u.copy()
 
-    def multiselect_filter(label, column, format_func=str):
+    def multiselect_filter(label, column, format_func=str, order=None):
         global filtered
         values = sorted(filtered[column].dropna().astype(str).unique())
+        if order:
+            values = [value for value in order if value in values] + [value for value in values if value not in order]
         key = f"filter_{column}"
         if key in st.session_state:
             st.session_state[key] = [v for v in st.session_state[key] if v in values]
@@ -225,6 +230,7 @@ with st.sidebar:
         multiselect_filter("Barrio · localidad · RENABAP", "barrio_etiqueta")
         multiselect_filter("PASE", "tipo_pase", format_func=pase_filter_label)
         multiselect_filter("Estado del suministro", "estado_suministro")
+        multiselect_filter("Estado financiero", "estado_deuda", order=["Sin deuda", "Deuda reciente", "Deuda vencida", "Incobrable +270"])
         survey_status = st.selectbox(
             "Encuesta de hogar vinculada",
             ["Todos", "Sí", "No"],
@@ -368,18 +374,17 @@ elif section == "Usuarios y fichas":
     executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
     view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
     view["tipo_consumo"] = view.apply(lambda item:consumption_type(item.mediana_usuario,item.consumo_ultimo,item.cantidad_consumos),axis=1)
-    view["deuda_30_mas_visible"] = view.deuda_30_mas.where(view.deuda_fuente_disponible)
-    columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_30_mas_visible": "Deuda ≥30 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
+    columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_60_mas": "Deuda >60 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
     listing = view[list(columns)].rename(columns=columns).reset_index(drop=True)
     st.markdown("#### Usuarios de la selección")
     st.caption("Seleccioná una fila para abrir su ficha. También podés buscar por identificador con los filtros.")
-    st.caption("Deuda: suma de los seis tramos vencidos desde 30 días; no incluye Subtotal I. Un guion indica que el usuario no está en la fuente, no deuda cero. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
+    st.caption("Deuda vencida: suma de los tramos mayores a 60 días. Quien no figura en el listado se clasifica Sin deuda. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
     compact_listing = listing.copy()
-    compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Deuda","≥30 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","Tipo"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])
-    styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(signal_style,subset=[("Suministro","Estado"),("Consumo","Tipo")]).format({("Deuda","≥30 días"): lambda value: fmt(value, 2), ("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
+    compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Deuda",">60 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","Tipo"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])
+    styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(signal_style,subset=[("Suministro","Estado"),("Consumo","Tipo")]).format({("Deuda",">60 días"): lambda value: fmt(value, 2), ("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
     # Posiciones Arrow: el índice oculto ocupa la posición cero.
     configs = {i:st.column_config.Column(width=width) for i,width in enumerate([125,90,105,105,75,75,80,140,115,75,85,155,155],start=1)}
-    configs[3] = st.column_config.NumberColumn(width=105,help="Suma de saldos vencidos desde 30 días. Un valor vacío significa que no hay información para ese usuario.",format="%.2f")
+    configs[3] = st.column_config.NumberColumn(width=105,help="Suma de saldos vencidos de más de 60 días. Cero incluye a quienes no figuran en el listado de deuda.",format="%.2f")
     configs[5] = st.column_config.NumberColumn(width=75,help="Mediana de los consumos ≥100 del usuario dentro de la ventana seleccionada.",format="%.2f")
     configs[6] = st.column_config.NumberColumn(width=75,help="Cantidad de registros de consumo en la ventana seleccionada, incluidos los menores a 100.",format="%d")
     configs[7] = st.column_config.TextColumn(width=110,help="Verde: consumo normal. Amarillo: consumo bajo. Rojo: consumo crítico. Gris: sin dato reciente o sin historial.")
@@ -423,16 +428,13 @@ elif section == "Usuarios y fichas":
 
     st.markdown("#### Deuda")
     debt_state_col, debt_col, aging_col, receipts_col = st.columns(4)
-    debt_state = "Con deuda" if row.tiene_deuda else "Sin deuda" if row.deuda_fuente_disponible else UNKNOWN
     with debt_state_col:
-        signal_card("Estado de deuda", debt_state)
-    debt_col.metric("Deuda vencida · ≥30 días", fmt(row.deuda_30_mas, 2) if row.deuda_fuente_disponible else "Sin información", help="Suma neta de los tramos vencidos desde 30 días. No incluye Subtotal I.")
-    aging_value = f"{fmt(row.deuda_90_mas_pct, 2)}%" if row.tiene_deuda and pd.notna(row.deuda_90_mas_pct) else "No aplica" if row.deuda_fuente_disponible else "Sin información"
+        signal_card("Estado de deuda", row.estado_deuda)
+    debt_col.metric("Deuda vencida · >60 días", fmt(row.deuda_60_mas, 2), help="Suma neta de los tramos vencidos desde 60 días. No incluye deuda reciente ni Subtotal I.")
+    aging_value = f"{fmt(row.deuda_90_mas_pct, 2)}%" if row.tiene_deuda and pd.notna(row.deuda_90_mas_pct) else "No aplica"
     aging_col.metric("Deuda con 90 días o más", aging_value, help="Porcentaje del saldo positivo vencido que está en los tramos de 90 días o más. Los créditos o ajustes negativos no reducen esta proporción.")
     receipts_col.metric("Comprobantes adeudados", fmt(row.comp_deuda) if pd.notna(row.comp_deuda) else "Sin información", help="Cantidad informada en la columna Comp deuda. No se estima a partir de los tramos de antigüedad.")
-    if not row.deuda_fuente_disponible:
-        st.info("Este usuario no está presente en la fuente de deuda. No se interpreta como deuda cero.")
-    else:
+    if row.deuda_fuente_disponible:
         debt_detail = pd.DataFrame([
             ("Vencido 30 días",row.deuda_30),
             ("Vencido 30–60 días",row.deuda_30_60),

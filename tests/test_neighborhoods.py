@@ -8,11 +8,11 @@ from neighborhoods import neighborhood_comparison_chart, neighborhood_indicators
 def sample_neighborhood_data():
     users = pd.DataFrame(
         [
-            {"usuario_id": "critico", "nis": "1", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_30_mas": 150, "estado_suministro": "Conectado"},
-            {"usuario_id": "limite", "nis": "2", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_30_mas": 50, "estado_suministro": "Suspendido"},
-            {"usuario_id": "bajo", "nis": "3", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_30_mas": 0, "estado_suministro": "Corte"},
-            {"usuario_id": "sin_historial", "nis": "4", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": False, "deuda_30_mas": float("nan"), "estado_suministro": "Sin información"},
-            {"usuario_id": "sin_dato_reciente", "nis": "5", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_30_mas": 10, "estado_suministro": "Aviso de corte"},
+            {"usuario_id": "critico", "nis": "1", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 150, "estado_deuda": "Incobrable +270", "estado_suministro": "Conectado"},
+            {"usuario_id": "limite", "nis": "2", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 50, "estado_deuda": "Deuda vencida", "estado_suministro": "Suspendido"},
+            {"usuario_id": "bajo", "nis": "3", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 0, "estado_deuda": "Deuda reciente", "estado_suministro": "Corte"},
+            {"usuario_id": "sin_historial", "nis": "4", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": False, "deuda_60_mas": 0, "estado_deuda": "Sin deuda", "estado_suministro": "Sin información"},
+            {"usuario_id": "sin_dato_reciente", "nis": "5", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 0, "estado_deuda": "Deuda reciente", "estado_suministro": "Aviso de corte"},
         ]
     )
     consumption = pd.DataFrame(
@@ -58,10 +58,13 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         ]
         self.assertEqual(row[chart_categories].sum(), row.usuarios_registrados)
         self.assertEqual(row.usuarios_registrados, 5)
-        self.assertEqual(row.usuarios_con_dato_deuda, 4)
-        self.assertEqual(row.usuarios_con_deuda, 3)
-        self.assertEqual(row.deuda_total, 210)
-        self.assertEqual(row.incidencia_deuda_pct, 75)
+        self.assertEqual(row.usuarios_con_dato_deuda, 5)
+        self.assertEqual(row.usuarios_con_deuda, 4)
+        self.assertEqual(row.deuda_total, 200)
+        self.assertEqual(row.incidencia_deuda_pct, 80)
+        self.assertEqual(row.deudas_incobrables, 1)
+        self.assertEqual(row.deudas_vencidas, 1)
+        self.assertEqual(row.deudas_recientes, 2)
         self.assertEqual(row.deudores_conectados, 1)
         self.assertEqual(row.deudores_suspendidos, 1)
         self.assertEqual(row.deudores_aviso_corte, 1)

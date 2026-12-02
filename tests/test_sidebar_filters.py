@@ -42,6 +42,7 @@ class PaseFilterTests(unittest.TestCase):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
         self.assertIn('multiselect_filter("PASE", "tipo_pase"', source)
         self.assertIn('multiselect_filter("Estado del suministro", "estado_suministro")', source)
+        self.assertIn('multiselect_filter("Estado financiero", "estado_deuda"', source)
         self.assertNotIn('multiselect_filter("PASE del barrio", "pase_barrio")', source)
         self.assertNotIn('multiselect_filter("Tipo PASE del barrio", "tipo_pase")', source)
         self.assertNotIn('multiselect_filter("Categoría · código", "categoria")', source)

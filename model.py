@@ -279,23 +279,30 @@ def build_dataset(raw):
     debt["comp_deuda"] = debt[comp_deuda_source].map(number) if comp_deuda_source else float("nan")
     debt_columns = list(DEBT_BUCKETS.values())
     debt["deuda_30_mas"] = debt[debt_columns].sum(axis=1)
+    debt["deuda_60_mas"] = debt[["deuda_60_90", "deuda_90_120", "deuda_120_270", "deuda_270_mas"]].sum(axis=1)
     positive_debt = debt[debt_columns].clip(lower=0)
     debt["deuda_positiva_bruta"] = positive_debt.sum(axis=1)
     debt["deuda_90_mas"] = positive_debt[["deuda_90_120", "deuda_120_270", "deuda_270_mas"]].sum(axis=1)
     debt["deuda_90_mas_pct"] = (
         debt.deuda_90_mas.div(debt.deuda_positiva_bruta.where(debt.deuda_positiva_bruta.gt(0))).mul(100)
     )
-    debt["tiene_deuda"] = debt.deuda_30_mas.gt(0)
+    debt["tiene_deuda"] = True
+    debt["estado_deuda"] = "Deuda reciente"
+    debt.loc[debt.deuda_60_mas.gt(0), "estado_deuda"] = "Deuda vencida"
+    debt.loc[debt.deuda_270_mas.gt(0), "estado_deuda"] = "Incobrable +270"
     debt["estado_suministro"] = debt.estado_codigo.map(lambda code: DEBT_STATUS_LABELS.get(code, code or UNKNOWN))
     debt["diferencia_subtotal"] = debt.deuda_30_mas - debt.deuda_subtotal_ii
     debt_without_user = debt.loc[~debt["usuario id"].isin(u.usuario_id)].copy()
     debt_bad_subtotal = debt.loc[debt.diferencia_subtotal.abs().gt(0.02)].copy()
     debt_negative = debt.loc[debt.deuda_30_mas.lt(0)].copy()
-    debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "deuda_positiva_bruta", "deuda_90_mas", "deuda_90_mas_pct", "comp_deuda", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
+    debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", "estado_deuda", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "deuda_60_mas", "deuda_positiva_bruta", "deuda_90_mas", "deuda_90_mas_pct", "comp_deuda", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
     debt_map["deuda_fuente_disponible"] = True
     u = u.merge(debt_map, on="usuario_id", how="left", validate="one_to_one")
     u["deuda_fuente_disponible"] = u.deuda_fuente_disponible.fillna(False).astype(bool)
-    u["tiene_deuda"] = u.tiene_deuda.fillna(False).astype(bool)
+    u["tiene_deuda"] = u.deuda_fuente_disponible
+    u["estado_deuda"] = u.estado_deuda.fillna("Sin deuda")
+    u["deuda_60_mas"] = u.deuda_60_mas.fillna(0.0)
+    u.loc[~u.deuda_fuente_disponible, "comp_deuda"] = 0.0
     u["estado_suministro"] = u.estado_suministro.fillna(UNKNOWN)
     altas = altas.rename(columns={"Usua_ID": "usuario_id", "Alta": "alta_fuente"})
     altas["usuario_id"] = altas.usuario_id.map(identifier)
@@ -371,8 +378,9 @@ def build_dataset(raw):
         {"Control": "GPS sin usuario", "Cantidad": len(issues["GPS sin usuario"]), "Criterio": "No se crean hogares a partir de estos puntos."},
         {"Control": "NIS diferente entre fuentes", "Cantidad": int(mismatch.sum()), "Criterio": "Cruce por Usua_ID; revisar discrepancia."},
         {"Control": "Usuarios con NIS repetido", "Cantidad": int(u.nis_repetido.sum()), "Criterio": "No unir por NIS ni interpretar como hogares distintos confirmados."},
-        {"Control": "Usuarios sin información de deuda", "Cantidad": int((~u.deuda_fuente_disponible).sum()), "Criterio": "La ausencia en la fuente no se interpreta como deuda cero."},
-        {"Control": "Usuarios con deuda vencida desde 30 días", "Cantidad": int(u.tiene_deuda.sum()), "Criterio": "Suma de los tramos vencidos desde 30 días; se excluyen importes previos y Subtotal I."},
+        {"Control": "Usuarios sin deuda", "Cantidad": int((~u.deuda_fuente_disponible).sum()), "Criterio": "No figuran en el listado de deuda y se clasifican como Sin deuda."},
+        {"Control": "Usuarios incluidos en el listado de deuda", "Cantidad": int(u.tiene_deuda.sum()), "Criterio": "La presencia en el listado indica deuda, aunque sea reciente y todavía no supere 60 días."},
+        {"Control": "Usuarios con deuda vencida mayor a 60 días", "Cantidad": int(u.estado_deuda.isin(["Deuda vencida", "Incobrable +270"]).sum()), "Criterio": "Saldo positivo en alguno de los tramos desde 60 días."},
         {"Control": "Deudas sin usuario", "Cantidad": len(debt_without_user), "Criterio": "El Usua_ID no existe en el padrón principal y no se incorpora al universo."},
         {"Control": "Subtotal II diferente de los tramos vencidos", "Cantidad": len(debt_bad_subtotal), "Criterio": "Se calcula la deuda desde los tramos de 30 días o más; Subtotal II se usa solo como control."},
         {"Control": "Saldos vencidos negativos", "Cantidad": len(debt_negative), "Criterio": "Se conservan como saldo o crédito de la fuente y no se cuentan como usuarios con deuda."},

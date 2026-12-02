@@ -52,13 +52,15 @@ class PublishedPrivacyTests(unittest.TestCase):
         self.assertEqual(len(dataset.neighborhoods), 201)
         self.assertTrue(set(dataset.neighborhoods.tipo_pase).issubset({"BLANDO", "DURO", "No es PASE"}))
         self.assertEqual(int(dataset.users.deuda_fuente_disponible.sum()), 6299)
-        self.assertEqual(int(dataset.users.tiene_deuda.sum()), 3058)
+        self.assertEqual(int(dataset.users.tiene_deuda.sum()), 6299)
         self.assertEqual(int((~dataset.users.deuda_fuente_disponible).sum()), 3228)
+        self.assertEqual(dataset.users.estado_deuda.value_counts().to_dict(), {"Deuda reciente": 4751, "Sin deuda": 3228, "Deuda vencida": 865, "Incobrable +270": 683})
         aging = dataset.users.loc[dataset.users.deuda_positiva_bruta.gt(0), "deuda_90_mas_pct"]
         self.assertTrue(aging.notna().all())
         self.assertTrue(aging.between(0, 100).all())
         self.assertTrue(set(dataset.users.loc[dataset.users.estado_codigo.notna(), "estado_suministro"]).issubset({"Conectado", "Aviso de corte", "Suspendido", "Corte"}))
-        self.assertTrue(dataset.users.comp_deuda.isna().all())
+        self.assertTrue(dataset.users.loc[dataset.users.tiene_deuda, "comp_deuda"].isna().all())
+        self.assertTrue(dataset.users.loc[~dataset.users.tiene_deuda, "comp_deuda"].eq(0).all())
 
     def test_optional_debt_receipt_count_is_used_without_estimation(self):
         raw, _ = load_local()
