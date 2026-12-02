@@ -8,9 +8,9 @@ import plotly.express as px
 import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
-from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_statistics, label_period, consumption_type, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import filter_household_survey_status, pase_filter_label
-from charts import evolution_chart, individual_history_chart
+from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
 from characterization import render_characterization, render_linked_household
 from neighborhoods import render_neighborhoods
 
@@ -76,6 +76,8 @@ SIGNAL_COLORS = {
     "Aviso de corte": ("#EBAE00", "#FFF1BF", "#725000"),
     "Suspendido": ("#E46F1A", "#FDE8D7", "#8A3B00"),
     "Corte": ("#D13C42", "#FDE2E2", "#8D1E2B"),
+    "Con deuda": ("#D13C42", "#FDE2E2", "#8D1E2B"),
+    "Sin deuda": ("#2E7D32", "#DFF3E4", "#1F5B31"),
     "Consumo normal": ("#2E7D32", "#DFF3E4", "#1F5B31"),
     "Consumo bajo": ("#EBAE00", "#FFF1BF", "#725000"),
     "Consumo crítico": ("#D13C42", "#FDE2E2", "#8D1E2B"),
@@ -138,7 +140,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "debt-traffic-lights-v7")
+        dataset, fetched_at = cached_load(mode, "debt-aging-v8")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -393,21 +395,40 @@ elif section == "Usuarios y fichas":
     row = view.loc[view.usuario_id.eq(selected_id)].iloc[0]
     st.divider()
     st.markdown(f"### {selected_id}")
-    st.markdown("#### Consumo")
-    barrio_col,median_col,type_col,measurements_col = st.columns(4)
+    st.markdown("#### Ubicación y suministro")
+    barrio_col, locality_col, supply_col = st.columns(3)
     barrio_col.metric("Barrio", row.barrio)
-    median_col.metric("Consumo mediano",fmt(row.mediana_usuario,2),help="Mediana de consumos ≥100 dentro de la ventana seleccionada.")
-    with type_col:
-        signal_card("Tipo de consumo",row.tipo_consumo)
-    measurements_col.metric("Mediciones de consumo", fmt(raw_selected_c.usuario_id.eq(selected_id).sum()))
+    locality_col.metric("Localidad", row.localidad)
+    with supply_col:
+        signal_card("Estado del suministro", row.estado_suministro)
+
+    st.markdown("#### Consumo")
     full_history = c.loc[c.usuario_id.eq(selected_id)].sort_values("periodo")
+    trend_values = general_consumption_trend(full_history, full_history.periodo).dropna().tolist()
+    median_col, type_col, measurements_col = st.columns(3)
+    with median_col:
+        sparkline = trend_sparkline_svg(trend_values)
+        st.markdown(
+            '<div style="background:white;border:1px solid #E1E8EF;padding:18px;border-radius:12px;min-height:108px;box-sizing:border-box" '
+            'title="Mediana de consumos ≥100 en la ventana seleccionada. La línea muestra la tendencia general de todo el historial.">'
+            '<div style="color:#5B6E80;font-size:.82rem;margin-bottom:4px">Consumo mediano</div>'
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
+            '<span style="font-size:1.9rem;font-weight:600;white-space:nowrap">' + fmt(row.mediana_usuario, 2) + '</span>'
+            '<div style="flex:0 0 38%;max-width:110px;height:44px">' + sparkline + '</div></div></div>',
+            unsafe_allow_html=True,
+        )
+    with type_col:
+        signal_card("Tipo de consumo", row.tipo_consumo)
+    measurements_col.metric("Mediciones de consumo", fmt(raw_selected_c.usuario_id.eq(selected_id).sum()))
 
     st.markdown("#### Deuda")
-    debt_col,status_col,debt_flag_col = st.columns(3)
-    debt_col.metric("Deuda vencida · ≥30 días",fmt(row.deuda_30_mas,2) if row.deuda_fuente_disponible else "Sin información",help="Suma de los tramos vencidos desde 30 días. No incluye Subtotal I.")
-    with status_col:
-        signal_card("Estado del suministro",row.estado_suministro)
-    debt_flag_col.metric("Tiene deuda", "Sí" if row.tiene_deuda else "No" if row.deuda_fuente_disponible else "Sin información",help="Sí cuando la suma vencida desde 30 días es positiva.")
+    debt_state_col, debt_col, aging_col = st.columns(3)
+    debt_state = "Con deuda" if row.tiene_deuda else "Sin deuda" if row.deuda_fuente_disponible else UNKNOWN
+    with debt_state_col:
+        signal_card("Estado de deuda", debt_state)
+    debt_col.metric("Deuda vencida · ≥30 días", fmt(row.deuda_30_mas, 2) if row.deuda_fuente_disponible else "Sin información", help="Suma neta de los tramos vencidos desde 30 días. No incluye Subtotal I.")
+    aging_value = f"{fmt(row.deuda_90_mas_pct, 2)}%" if row.tiene_deuda and pd.notna(row.deuda_90_mas_pct) else "No aplica" if row.deuda_fuente_disponible else "Sin información"
+    aging_col.metric("Deuda con 90 días o más", aging_value, help="Porcentaje del saldo positivo vencido que está en los tramos de 90 días o más. Los créditos o ajustes negativos no reducen esta proporción.")
     if not row.deuda_fuente_disponible:
         st.info("Este usuario no está presente en la fuente de deuda. No se interpreta como deuda cero.")
     else:
@@ -419,10 +440,12 @@ elif section == "Usuarios y fichas":
             ("Vencido 120–270 días",row.deuda_120_270),
             ("Vencido más de 270 días",row.deuda_270_mas),
         ],columns=["Antigüedad","Importe"])
+        debt_detail["Proporción del saldo positivo"] = debt_detail.Importe.clip(lower=0).div(row.deuda_positiva_bruta if row.deuda_positiva_bruta > 0 else float("nan")).mul(100)
         debt_detail["Importe"] = debt_detail.Importe.map(lambda value: fmt(value,2))
-        with st.expander("Ver deuda por antigüedad"):
+        debt_detail["Proporción del saldo positivo"] = debt_detail["Proporción del saldo positivo"].map(lambda value: f"{fmt(value, 2)}%" if pd.notna(value) else "No aplica")
+        with st.expander("Ver composición por antigüedad"):
             st.dataframe(debt_detail,hide_index=True,width="stretch")
-            st.caption("Subtotal II se usa para validar la suma, pero no se agrega nuevamente. Los importes anteriores a 30 días y Subtotal I se excluyen.")
+            st.caption("La proporción se calcula sobre saldos positivos para que los créditos o ajustes negativos no oculten deuda antigua. Subtotal II se usa para validar la suma, pero no se agrega nuevamente. Los importes anteriores a 30 días y Subtotal I se excluyen.")
 
     left, right = st.columns([1, 1.5])
     with left:

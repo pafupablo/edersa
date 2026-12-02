@@ -54,6 +54,9 @@ class PublishedPrivacyTests(unittest.TestCase):
         self.assertEqual(int(dataset.users.deuda_fuente_disponible.sum()), 6299)
         self.assertEqual(int(dataset.users.tiene_deuda.sum()), 3058)
         self.assertEqual(int((~dataset.users.deuda_fuente_disponible).sum()), 3228)
+        aging = dataset.users.loc[dataset.users.deuda_positiva_bruta.gt(0), "deuda_90_mas_pct"]
+        self.assertTrue(aging.notna().all())
+        self.assertTrue(aging.between(0, 100).all())
         self.assertTrue(set(dataset.users.loc[dataset.users.estado_codigo.notna(), "estado_suministro"]).issubset({"Conectado", "Aviso de corte", "Suspendido", "Corte"}))
 
 
