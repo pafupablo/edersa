@@ -80,12 +80,6 @@ La ficha cruza `Comp deuda` por Id usuario y lo presenta como cantidad de compro
 
 La ficha usa como indicador de gravedad el **porcentaje de la deuda positiva con 90 días o más**. La composición se calcula sobre los saldos positivos de cada tramo para que una nota de crédito o un ajuste negativo no reduzca artificialmente el peso de la deuda antigua. No se calcula una media ponderada de días porque el último tramo es abierto (`más de 270 días`) y obligaría a asignarle una antigüedad inventada.
 
-### Antigüedad de usuarios
-
-La antigüedad se calcula desde `Alta` hasta el cierre del último bimestre consumido de la ventana seleccionada, no hasta la fecha actual. El indicador principal cuenta las altas ocurridas dentro de ese bimestre y muestra su participación entre los usuarios con fecha conocida que ya estaban vigentes al cierre. También informa la mediana de meses completos y distribuye la selección en altas del bimestre, altas previas de hasta seis meses, 7–12 meses, 1–2 años y más de dos años. Las altas posteriores al período se muestran por separado; las fechas faltantes no se imputan. La ficha y la descarga de usuarios conservan la fecha y la antigüedad de referencia.
-
-La copia publicada no incorpora fechas de alta personales; cuando no están disponibles, la aplicación omite este bloque en lugar de solicitar una carga manual.
-
 ## Intervenciones territoriales
 
 Fuente: https://docs.google.com/spreadsheets/d/1x-KtYXZDIbylgitLAVtcNcFkib5NGajz/edit?gid=1014042561. Es un Excel en Drive; se descarga y lee sin modificarlo ni convertirlo.

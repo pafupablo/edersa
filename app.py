@@ -9,7 +9,7 @@ import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
 from automatic_data_access import automatic_available, load_automatic
-from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import filter_household_survey_status, pase_filter_label
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
 from characterization import render_characterization, render_linked_household
@@ -321,27 +321,6 @@ if section == "General":
     e.metric("Consumo mediano · último período", fmt(latest_c.consumo.median(), 2), help="Mediana entre usuarios con consumo ≥100; se excluyen faltantes y valores menores a 100.")
     st.caption(f"Período consumido: {label_period(latest)} · Cobertura estadística: {fmt(100 * latest_c.usuario_id.nunique() / len(filtered), 2)}% · Mediciones de consumo menores a 100 excluidas: {fmt(latest_raw.consumo.lt(100).sum())}.")
     st.caption(f"En la selección: {fmt(filtered.intervenciones_registros.gt(0).sum())} usuarios con registros de soluciones vinculados y {fmt(filtered.intervenciones_ejecutadas.gt(0).sum())} con ejecución marcada ‘sí’ en alguna fecha. Sin registro no equivale a ausencia de intervención.")
-    known_dates = tenure_snapshot.fecha_alta.notna()
-    if known_dates.any():
-        st.markdown("#### Antigüedad de usuarios · último bimestre")
-        period_end = latest + pd.DateOffset(months=2) - pd.Timedelta(days=1)
-        known_as_of = known_dates & tenure_snapshot.fecha_alta.le(period_end)
-        recent = int(tenure_snapshot.alta_en_ultimo_bimestre.sum())
-        median_tenure = tenure_snapshot.loc[known_as_of, "antiguedad_meses"].median()
-        a, b, c, d = st.columns(4)
-        a.metric("Altas en el último bimestre", fmt(recent), help=f"Fecha de alta entre el inicio y el cierre de {label_period(latest)}.")
-        b.metric("Participación de altas recientes", f"{fmt(recent / known_as_of.sum() * 100, 2)}%" if known_as_of.any() else "Sin base", help="Altas del último bimestre sobre usuarios con fecha conocida y vigentes al cierre del período.")
-        c.metric("Antigüedad mediana al cierre", format_tenure(median_tenure), help="Mediana de meses completos desde el alta hasta el cierre del último bimestre.")
-        d.metric("Fecha de alta disponible", fmt(known_dates.sum()), delta=f"{fmt(known_dates.mean() * 100 if len(tenure_snapshot) else float('nan'), 2)}% de la selección", delta_color="off")
-        tenure_counts = tenure_snapshot.groupby("antiguedad_grupo", observed=False).size().reindex(USER_TENURE_ORDER, fill_value=0).rename("Usuarios").reset_index()
-        tenure_counts = tenure_counts.loc[tenure_counts.Usuarios.gt(0)]
-        tenure_colors = {"Alta en último bimestre":"#FFC600", "Alta posterior al período":"#B7474C", "Sin fecha de alta":"#CFD9E6"}
-        fig = px.bar(tenure_counts, y="antiguedad_grupo", x="Usuarios", orientation="h", color="antiguedad_grupo", color_discrete_map=tenure_colors, text="Usuarios", labels={"antiguedad_grupo":"", "Usuarios":"Usuarios"})
-        fig.update_traces(textposition="outside", texttemplate="%{x:,.0f}", cliponaxis=False)
-        fig.update_layout(showlegend=False)
-        chart(fig, "user_tenure_latest_period", height=380)
-        future = int(tenure_snapshot.fecha_alta.gt(period_end).sum())
-        st.caption(f"Referencia: cierre de {label_period(latest)} ({period_end:%d/%m/%Y}). Las altas posteriores al cierre ({fmt(future)}) se muestran aparte y no reciben antigüedad en ese período. Los faltantes no se estiman.")
     st.markdown("#### Evolución del consumo · mediana y media")
     if selected_c.empty:
         st.info("No hay consumos ≥100 para la selección y la ventana elegida.")
