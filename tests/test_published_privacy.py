@@ -4,7 +4,8 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from data_access import _sheet_csv, load_local
+from automatic_data_access import _sheet_csv
+from data_access import load_local
 from model import build_dataset
 
 
@@ -40,7 +41,7 @@ class PublishedPrivacyTests(unittest.TestCase):
             def read(self):
                 return b'"Usua_ID","Alta"\n"0100-1",""\n'
 
-        with patch("data_access.urlopen", return_value=FakeResponse()) as mocked:
+        with patch("automatic_data_access.urlopen", return_value=FakeResponse()) as mocked:
             rows = _sheet_csv("sheet-id", "usuarios_alta")
 
         self.assertEqual(rows[0], ["Usua_ID", "Alta"])

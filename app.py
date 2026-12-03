@@ -7,7 +7,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from data_access import ROOT, SOURCES, automatic_available, load_automatic, load_local, local_available
+from data_access import ROOT, SOURCES, load_local, local_available
+from automatic_data_access import automatic_available, load_automatic
 from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import filter_household_survey_status, pase_filter_label
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
