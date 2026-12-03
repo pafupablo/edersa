@@ -1,0 +1,14 @@
+{
+  "output_spreadsheet_id": "1V29QFBur5s315e8ChtLvat4EqkBjMeSQ_ZK6QNXGbtk",
+  "refresh_minutes": 60,
+  "static_sources": ["intervenciones"],
+  "output_tabs": {
+    "usuarios_alta": "usuarios_alta",
+    "deuda": "deuda",
+    "deuda_comprobantes": "deuda_comprobantes",
+    "encuestas": "encuestas",
+    "personas": "personas",
+    "survey_links": "survey_links",
+    "status": "actualizacion"
+  }
+}

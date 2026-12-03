@@ -14,13 +14,13 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-La aplicación publicada usa `trial_snapshot.zip`, una copia seleccionada que excluye DNI, nombres, teléfonos y correos. El vínculo entre encuesta y suministro se calcula fuera de Streamlit y se guarda en `survey_links.json`. Este archivo derivado contiene únicamente UUID de encuesta, `Usua_ID` y el estado del vínculo; nunca contiene números de documento.
+La aplicación publicada lee automáticamente las fuentes públicas y una salida depurada de Google Sheets. Esa salida se regenera cada hora con Google Apps Script y contiene solamente los campos necesarios. `trial_snapshot.zip` queda como copia de respaldo y, por falta de acceso desde la cuenta que ejecuta la automatización, sigue siendo la fuente de Intervenciones.
 
 ## Actualizar los vínculos privados
 
-El DNI se utiliza solamente durante el procesamiento privado para resolver qué encuesta corresponde a cada `Usua_ID`. Antes de publicar se descartan los documentos y se verifica que el resultado derivado no contenga columnas personales. Streamlit no se conecta a la planilla de DNI, no usa una cuenta de servicio y no necesita claves ni tokens.
+El DNI se utiliza solamente dentro del proyecto privado de Apps Script para resolver qué encuesta corresponde a cada `Usua_ID`. Antes de escribir la salida pública se descartan documentos, nombres, teléfonos y correos. Streamlit no se conecta a la planilla de DNI, no usa una cuenta de servicio y no necesita claves ni tokens que venzan.
 
-Cuando cambien las fuentes se debe regenerar la copia seleccionada y `survey_links.json`, ejecutar las pruebas y publicar ambos archivos juntos. **Actualizar datos** solo vuelve a leer los archivos incluidos en el despliegue; no consulta Google Drive.
+`setupAutomation` crea el activador horario una sola vez. `refreshAutomation` actualiza las pestañas depuradas; el botón **Actualizar datos** de Streamlit limpia la caché y vuelve a leerlas. La caché normal dura hasta cinco minutos.
 
 ## Publicar gratis en Streamlit Community Cloud
 

@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from data_access import ROOT, SOURCES, load_local, local_available
+from data_access import ROOT, SOURCES, automatic_available, load_automatic, load_local, local_available
 from model import DataError, UNKNOWN, USER_TENURE_ORDER, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import filter_household_survey_status, pase_filter_label
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
@@ -15,8 +15,6 @@ from characterization import render_characterization, render_linked_household
 from neighborhoods import render_neighborhoods
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
-
-st.info("Versión de prueba · datos principales al 17/11/2026 · barrios actualizados al 30/11/2026 · deuda actualizada al 01/12/2026 · vínculos de encuestas actualizados sin publicar DNI.")
 
 st.markdown("""<style>
 .block-container{padding-top:3.5rem;padding-bottom:3rem;max-width:1550px}
@@ -114,7 +112,7 @@ def chart(fig, key=None, height=320, top_margin=15, plot_background="rgba(0,0,0,
 
 @st.cache_data(ttl=300, show_spinner=False)
 def cached_load(mode, model_version):
-    raw, fetched_at = load_local()
+    raw, fetched_at = load_automatic() if mode == "Actualización automática" else load_local()
     return build_dataset(raw), fetched_at
 
 
@@ -131,7 +129,11 @@ def source_controls(options, mode):
 with st.sidebar:
     st.markdown("### ◉ EdERSA")
     st.caption("EXPLORADOR DE USUARIOS")
-    options = ["Copia publicada"] if local_available() else []
+    options = []
+    if automatic_available():
+        options.append("Actualización automática")
+    if local_available():
+        options.append("Copia de respaldo")
     if not options:
         st.info("Falta configurar el acceso a las fuentes.")
         st.markdown("Consultá la guía de conexión del proyecto.")
@@ -143,7 +145,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "debt-status-v10")
+        dataset, fetched_at = cached_load(mode, "automatic-sources-v1")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -151,9 +153,14 @@ except DataError as exc:
     st.stop()
 except Exception:
     source_controls(options, mode)
-    st.error("No se pudo leer la copia publicada. Revisá que el paquete de datos y el archivo de vínculos estén incluidos en la aplicación.")
+    st.error("No se pudieron leer las fuentes automáticas. La aplicación no muestra datos parciales ni mezcla actualizaciones.")
     st.info("Podés volver a intentar con ‘Actualizar datos’.")
     st.stop()
+
+if mode == "Actualización automática":
+    st.info(f"Actualización automática cada hora · última salida: {fetched_at} · el DNI se usa solo para el cruce y no se publica. Intervenciones conserva la copia vigente hasta que su archivo permita acceso a la automatización.")
+else:
+    st.warning(f"Se está usando la copia de respaldo · lectura: {fetched_at}.")
 
 u, c, interventions = dataset.users, dataset.consumption, dataset.interventions
 all_periods = sorted(c.periodo.unique())
@@ -622,7 +629,9 @@ else:
     - **Cruces de soluciones:** NIS exacto, Persona/Cuenta y corroboración con barrio. Conflictos y vínculos probables quedan pendientes. Nunca se identifica a un hogar solo por barrio.
     - **Encuestas:** la caracterización incluye todas las encuestas residenciales completas seleccionadas, también las que no tienen vínculo confirmado con el padrón. El vínculo se confirma por NIS o por un DNI único asociado al Usua_ID; identificadores contradictorios, documentos compartidos y barrios diferentes quedan sin asignar. Los DNI no se muestran ni se exportan. Sus filtros territoriales son independientes de los filtros de usuarios.
     """)
-    if mode == "Copia publicada":
-        st.info("Esta vista usa una copia seleccionada y un archivo de vínculos derivado. Los DNI se procesan fuera de Streamlit y no forman parte de la aplicación publicada.")
+    if mode == "Actualización automática":
+        st.info("Las fuentes públicas se leen en vivo. Las fuentes privadas pasan por una salida depurada que se renueva cada hora: el DNI se utiliza solamente para resolver el cruce y nunca llega a Streamlit.")
+    else:
+        st.info("Esta vista usa la copia de respaldo incluida en la publicación.")
 
-st.markdown(f'<div class="source-foot">EdERSA · Explorador de información · Lectura: {html.escape(str(fetched_at))} · Copia publicada: los cambios en Drive requieren regenerar y publicar el paquete.</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="source-foot">EdERSA · Explorador de información · Lectura: {html.escape(str(fetched_at))} · Fuentes automáticas con caché de hasta 5 minutos; Intervenciones usa la copia vigente.</div>', unsafe_allow_html=True)

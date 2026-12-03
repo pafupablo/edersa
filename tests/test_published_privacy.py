@@ -1,9 +1,10 @@
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
-from data_access import load_local
+from data_access import _sheet_csv, load_local
 from model import build_dataset
 
 
@@ -11,6 +12,40 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PublishedPrivacyTests(unittest.TestCase):
+    def test_automatic_output_is_configured_without_credentials(self):
+        config = json.loads((ROOT / "automation.json").read_text(encoding="utf-8"))
+        self.assertEqual(config["output_spreadsheet_id"], "1V29QFBur5s315e8ChtLvat4EqkBjMeSQ_ZK6QNXGbtk")
+        self.assertEqual(config["refresh_minutes"], 60)
+        self.assertEqual(config["static_sources"], ["intervenciones"])
+        self.assertNotIn("documents", config["output_tabs"])
+
+    def test_apps_script_writes_only_sanitized_survey_fields(self):
+        source = (ROOT / "automation" / "Code.gs").read_text(encoding="utf-8")
+        survey_fields = source.split("const SURVEY_SAFE_FIELDS = [", 1)[1].split("];", 1)[0].casefold()
+        people_fields = source.split("const PEOPLE_SAFE_FIELDS = [", 1)[1].split("];", 1)[0].casefold()
+        self.assertNotIn("titular_servicio_dni", survey_fields)
+        self.assertNotIn("encuestado_dni", people_fields)
+        self.assertIn("selectColumns(surveys, SURVEY_SAFE_FIELDS)", source)
+        self.assertIn("selectColumns(people, PEOPLE_SAFE_FIELDS)", source)
+        self.assertIn("['survey_uuid','usuario_id','vinculo_encuesta']", source)
+
+    def test_google_csv_reader_forces_one_header_row(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def read(self):
+                return b'"Usua_ID","Alta"\n"0100-1",""\n'
+
+        with patch("data_access.urlopen", return_value=FakeResponse()) as mocked:
+            rows = _sheet_csv("sheet-id", "usuarios_alta")
+
+        self.assertEqual(rows[0], ["Usua_ID", "Alta"])
+        self.assertIn("headers=1", mocked.call_args.args[0].full_url)
+
     def test_derived_links_have_only_non_document_fields(self):
         payload = json.loads((ROOT / "survey_links.json").read_text(encoding="utf-8"))
         rows = payload["rows"]
