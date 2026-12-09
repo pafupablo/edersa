@@ -92,7 +92,15 @@ def evolution_chart(summary):
     fig.add_trace(go.Scatter(x=summary.periodo,y=summary.p75,mode="lines",line=dict(width=0),fill="tonexty",fillcolor="rgba(48,89,143,.15)",name="Consumo · 50% central (P25–P75)",showlegend=False,hoverinfo="skip"),row=1,col=1)
     custom = list(zip(labels,summary.usuarios,summary.variacion_mediana_pct,summary.p25,summary.p75,summary.cobertura))
     for col,name,color,dash in [("mediana","Consumo · mediana","#30598F","solid"),("promedio","Consumo · media","#EBAE00","dash")]:
-        fig.add_trace(go.Scatter(x=summary.periodo,y=summary[col],name=name,mode="lines+markers",line=dict(color=color,width=3 if col=="mediana" else 2,dash=dash),customdata=custom,connectgaps=False,hovertemplate=f"%{{customdata[0]}}<br>{name}: %{{y:,.2f}}<br>Variación de la mediana: %{{customdata[2]:,.2f}}%<br>Usuarios con consumo ≥100: %{{customdata[1]:,.0f}}<br>Cobertura: %{{customdata[5]:,.2f}}%<br>P25: %{{customdata[3]:,.2f}} · P75: %{{customdata[4]:,.2f}}<extra></extra>"),row=1,col=1)
+        point_labels = summary[col].map(lambda value: format_number(value, 0))
+        fig.add_trace(go.Scatter(
+            x=summary.periodo,y=summary[col],name=name,mode="lines+markers+text",
+            text=point_labels,textposition="top center" if col=="mediana" else "bottom center",
+            textfont=dict(size=9,color=color),
+            line=dict(color=color,width=3 if col=="mediana" else 2,dash=dash),
+            customdata=custom,connectgaps=False,cliponaxis=False,
+            hovertemplate=f"%{{customdata[0]}}<br>{name}: %{{y:,.2f}}<br>Variación de la mediana: %{{customdata[2]:,.2f}}%<br>Usuarios con consumo ≥100: %{{customdata[1]:,.0f}}<br>Cobertura: %{{customdata[5]:,.2f}}%<br>P25: %{{customdata[3]:,.2f}} · P75: %{{customdata[4]:,.2f}}<extra></extra>"
+        ),row=1,col=1)
     user_labels = summary.usuarios.map(lambda value: format_number(value, 0))
     fig.add_trace(go.Bar(x=summary.periodo,y=summary.usuarios,name="Usuarios · cantidad",marker_color="#91B2D6",text=user_labels,textposition="outside",cliponaxis=False,customdata=custom,hovertemplate="%{customdata[0]}<br>Usuarios incluidos (consumo ≥100): %{y:,.0f}<br>Cobertura: %{customdata[5]:,.2f}%<extra></extra>"),row=2,col=1)
     add_season_bands(fig, summary.periodo, annotation_y=1.025, annotation_yref="y domain", row=1, col=1)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from sidebar_filters import filter_household_survey_status, pase_filter_label
+from sidebar_filters import filter_household_survey_status, filter_user_median_range, pase_filter_label
 
 
 class HouseholdSurveyFilterTests(unittest.TestCase):
@@ -46,6 +46,19 @@ class PaseFilterTests(unittest.TestCase):
         self.assertNotIn('multiselect_filter("PASE del barrio", "pase_barrio")', source)
         self.assertNotIn('multiselect_filter("Tipo PASE del barrio", "tipo_pase")', source)
         self.assertNotIn('multiselect_filter("Categoría · código", "categoria")', source)
+
+
+class UserMedianRangeFilterTests(unittest.TestCase):
+    def setUp(self):
+        self.users = pd.DataFrame({"usuario_id": ["bajo", "medio", "alto", "sin-mediana"], "mediana_usuario": [100, 500, 900, None]})
+
+    def test_accepts_both_bounds_inclusively(self):
+        result = filter_user_median_range(self.users, 100, 500)
+        self.assertEqual(result.usuario_id.tolist(), ["bajo", "medio"])
+
+    def test_accepts_only_one_bound(self):
+        self.assertEqual(filter_user_median_range(self.users, 500, None).usuario_id.tolist(), ["medio", "alto"])
+        self.assertEqual(filter_user_median_range(self.users, None, 500).usuario_id.tolist(), ["bajo", "medio"])
 
 
 if __name__ == "__main__":

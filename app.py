@@ -10,7 +10,7 @@ import streamlit as st
 from data_access import ROOT, SOURCES, load_local, local_available
 from automatic_data_access import automatic_available, load_automatic
 from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
-from sidebar_filters import filter_household_survey_status, pase_filter_label
+from sidebar_filters import filter_household_survey_status, filter_user_median_range, pase_filter_label
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
 from characterization import render_characterization, render_linked_household
 from neighborhoods import render_neighborhoods
@@ -174,7 +174,7 @@ with st.sidebar:
     st.markdown("#### Selección de encuestas" if section == "Caracterización hogares" else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
     if st.button("Limpiar filtros", width="stretch"):
         for key in list(st.session_state):
-            if key.startswith(("filter_", "survey_filter_", "barrio_filter_")):
+            if key.startswith(("filter_", "survey_filter_", "barrio_filter_", "user_median_")) or key == "barrio_detail":
                 del st.session_state[key]
         st.rerun()
 
@@ -361,10 +361,39 @@ elif section == "Ficha de usuarios":
     executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
     view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
     view["tipo_consumo"] = view.apply(lambda item:consumption_type(item.mediana_usuario,item.consumo_ultimo,item.cantidad_consumos),axis=1)
+    st.markdown("#### Usuarios de la selección")
+    st.caption("Filtrá por la mediana de consumo de cada usuario dentro de la ventana seleccionada. Podés completar uno o ambos límites.")
+    median_from_col, median_to_col = st.columns(2)
+    median_from = median_from_col.number_input(
+        "Mediana de consumo · entre · Desde",
+        min_value=0.0,
+        value=None,
+        step=100.0,
+        format="%.0f",
+        placeholder="Sin mínimo",
+        key="user_median_from",
+    )
+    median_to = median_to_col.number_input(
+        "Mediana de consumo · entre · Hasta",
+        min_value=0.0,
+        value=None,
+        step=100.0,
+        format="%.0f",
+        placeholder="Sin máximo",
+        key="user_median_to",
+    )
+    invalid_median_range = median_from is not None and median_to is not None and median_from > median_to
+    if invalid_median_range:
+        st.warning("El valor ‘Desde’ debe ser menor o igual que ‘Hasta’.")
+        view = view.iloc[0:0]
+    else:
+        view = filter_user_median_range(view, median_from, median_to)
     columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_60_mas": "Deuda >60 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
     listing = view[list(columns)].rename(columns=columns).reset_index(drop=True)
-    st.markdown("#### Usuarios de la selección")
-    st.caption("Seleccioná una fila para abrir su ficha. También podés buscar por identificador con los filtros.")
+    st.caption(f"{fmt(len(view))} usuarios cumplen el rango de mediana. Seleccioná una fila para abrir su ficha; también podés buscar por identificador con los filtros.")
+    if view.empty:
+        st.info("No hay usuarios con una mediana dentro de este rango.")
+        st.stop()
     st.caption("Deuda vencida: suma de los tramos mayores a 60 días. Quien no figura en el listado se clasifica Sin deuda. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
     compact_listing = listing.copy()
     compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Deuda",">60 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","Tipo"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])

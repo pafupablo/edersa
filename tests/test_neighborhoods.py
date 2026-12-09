@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from neighborhoods import neighborhood_comparison_chart, neighborhood_indicators
+from neighborhoods import neighborhood_comparison_chart, neighborhood_indicators, selected_neighborhood_from_event
 
 
 def sample_neighborhood_data():
@@ -94,6 +94,17 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         self.assertIn("Estado financiero", [annotation.text for annotation in figure.layout.annotations])
         self.assertIn("Usuarios<br>EdERSA", [annotation.text for annotation in figure.layout.annotations])
         self.assertIn("5", [annotation.text for annotation in figure.layout.annotations])
+
+    def test_chart_points_include_neighborhood_id_for_selection(self):
+        table, _, _ = neighborhood_indicators(self.users, self.consumption, self.neighborhoods)
+        figure = neighborhood_comparison_chart(table)
+
+        for trace in figure.data:
+            self.assertEqual(trace.customdata[0][0], "R1")
+
+        event = {"selection": {"points": [{"customdata": ["R1", 1, 5]}]}}
+        self.assertEqual(selected_neighborhood_from_event(event), "R1")
+        self.assertIsNone(selected_neighborhood_from_event({"selection": {"points": []}}))
 
 
 if __name__ == "__main__":

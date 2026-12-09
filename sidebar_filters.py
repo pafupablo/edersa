@@ -23,3 +23,13 @@ def filter_household_survey_status(users, choice):
         raise ValueError(f"Estado de encuesta desconocido: {choice}")
     linked = pd.to_numeric(users["encuestas_vinculadas"], errors="coerce").fillna(0).gt(0)
     return users.loc[linked.eq(expected[choice])]
+
+
+def filter_user_median_range(users, minimum=None, maximum=None):
+    """Filter users by median consumption, allowing either bound to be omitted."""
+    result = users
+    if minimum is not None:
+        result = result.loc[result.mediana_usuario.ge(minimum)]
+    if maximum is not None:
+        result = result.loc[result.mediana_usuario.le(maximum)]
+    return result

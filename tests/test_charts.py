@@ -34,6 +34,18 @@ class EvolutionChartTests(unittest.TestCase):
         self.assertEqual(list(bars.text), ["1.234", "5.678"])
         self.assertEqual(bars.textposition, "outside")
 
+    def test_shows_small_integer_labels_on_consumption_points(self):
+        fig = evolution_chart(self.summary)
+        median_trace = next(trace for trace in fig.data if trace.name == "Consumo · mediana")
+        average_trace = next(trace for trace in fig.data if trace.name == "Consumo · media")
+
+        self.assertEqual(list(median_trace.text), ["1.200", "1.401"])
+        self.assertEqual(list(average_trace.text), ["1.250", "1.450"])
+        self.assertEqual(median_trace.textfont.size, 9)
+        self.assertEqual(average_trace.textfont.size, 9)
+        self.assertIn("text", median_trace.mode)
+        self.assertIn("text", average_trace.mode)
+
     def test_adds_winter_and_summer_context(self):
         fig = evolution_chart(self.summary)
         annotations = {annotation.text for annotation in fig.layout.annotations}

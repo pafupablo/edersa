@@ -87,9 +87,38 @@ def fmt(value, digits=0):
     return f"{value:,.{digits}f}".replace(",","_").replace(".",",").replace("_",".")
 
 
-def plot(fig, key, height=530):
+NEIGHBORHOOD_CHART_KEY = "barrio_consumption_and_service"
+NEIGHBORHOOD_DETAIL_KEY = "barrio_detail"
+
+
+def selected_neighborhood_from_event(event):
+    """Return the RENABAP stored in the custom data of a selected chart point."""
+    if not event:
+        return None
+    selection = getattr(event, "selection", None)
+    if selection is None and isinstance(event, dict):
+        selection = event.get("selection", event)
+    points = getattr(selection, "points", None)
+    if points is None and isinstance(selection, dict):
+        points = selection.get("points", [])
+    if not points:
+        return None
+    point = points[-1]
+    customdata = point.get("customdata") if isinstance(point, dict) else getattr(point, "customdata", None)
+    if not customdata:
+        return None
+    return str(customdata[0])
+
+
+def select_neighborhood_from_chart():
+    chosen = selected_neighborhood_from_event(st.session_state.get(NEIGHBORHOOD_CHART_KEY))
+    if chosen:
+        st.session_state[NEIGHBORHOOD_DETAIL_KEY] = chosen
+
+
+def plot(fig, key, height=530, *, on_select="ignore", selection_mode=("points", "box", "lasso")):
     fig.update_layout(template="plotly_white",height=height,margin=dict(l=8,r=100,t=200,b=40),font=dict(color="#36506B",size=11),paper_bgcolor="white",plot_bgcolor="white",legend=dict(orientation="h",y=1.16,yanchor="bottom",x=0,font=dict(size=10)),legend_title_text="",separators=",.")
-    st.plotly_chart(fig,key=key,width="stretch",config={"displaylogo":False})
+    return st.plotly_chart(fig,key=key,width="stretch",config={"displaylogo":False},on_select=on_select,selection_mode=selection_mode)
 
 
 def neighborhood_comparison_chart(visible):
@@ -110,15 +139,15 @@ def neighborhood_comparison_chart(visible):
         shares = visible[column] / visible.usuarios_registrados.replace(0,float("nan")) * 100
         fig.add_trace(go.Bar(y=visible.etiqueta,x=shares,name=label,
             orientation="h",marker_color=color,legendgroup="consumo",text=shares.where(shares.gt(0),""),texttemplate="%{text:.1f}%",textposition="inside",
-            customdata=list(zip(visible[column],visible.usuarios_registrados)),hovertemplate=f"%{{y}}<br>{label}: %{{customdata[0]:,.0f}} usuarios<br>%{{x:,.2f}}% de %{{customdata[1]:,.0f}} registrados<extra></extra>"),row=1,col=1)
+            customdata=list(zip(visible.renabap,visible[column],visible.usuarios_registrados)),hovertemplate=f"%{{y}}<br>{label}: %{{customdata[1]:,.0f}} usuarios<br>%{{x:,.2f}}% de %{{customdata[2]:,.0f}} registrados<extra></extra>"),row=1,col=1)
     estimates = visible.viviendas_estimadas.where(visible.viviendas_estimadas.gt(0))
     covered = visible.usuarios_registrados.clip(upper=estimates)
     for column,label,color in [("usuarios_registrados","Con servicio registrado","#FFC600"),("sin_medidor_estimado","Sin medidor · estimación","#30598F")]:
         shares = (covered if column == "usuarios_registrados" else visible[column]) / estimates * 100
-        custom = list(zip(visible[column],visible.viviendas_estimadas,visible.usuarios_registrados))
+        custom = list(zip(visible.renabap,visible[column],visible.viviendas_estimadas,visible.usuarios_registrados))
         fig.add_trace(go.Bar(y=visible.etiqueta,x=shares,name=label,
             orientation="h",marker_color=color,legendgroup="servicio",text=shares.where(shares.gt(0),""),texttemplate="%{text:.1f}%",textposition="inside",
-            customdata=custom,hovertemplate=f"%{{y}}<br>{label}: %{{customdata[0]:,.0f}}<br>Cobertura estimada: %{{x:,.2f}}%<br>Familias estimadas (base viviendas): %{{customdata[1]:,.0f}}<br>Usuarios registrados: %{{customdata[2]:,.0f}}<extra></extra>"),row=1,col=2)
+            customdata=custom,hovertemplate=f"%{{y}}<br>{label}: %{{customdata[1]:,.0f}}<br>Cobertura estimada: %{{x:,.2f}}%<br>Familias estimadas (base viviendas): %{{customdata[2]:,.0f}}<br>Usuarios registrados: %{{customdata[3]:,.0f}}<extra></extra>"),row=1,col=2)
     financial_categories = [
         ("usuarios_sin_deuda","Sin deuda","#B7D5AE"),
         ("deudas_recientes","Deuda reciente","#FFC600"),
@@ -129,7 +158,7 @@ def neighborhood_comparison_chart(visible):
         shares = visible[column] / visible.usuarios_registrados.replace(0,float("nan")) * 100
         fig.add_trace(go.Bar(y=visible.etiqueta,x=shares,name=label,
             orientation="h",marker_color=color,legendgroup="deuda",text=shares.where(shares.gt(0),""),texttemplate="%{text:.1f}%",textposition="inside",
-            customdata=list(zip(visible[column],visible.usuarios_registrados)),hovertemplate=f"%{{y}}<br>{label}: %{{customdata[0]:,.0f}} usuarios<br>%{{x:,.2f}}% de %{{customdata[1]:,.0f}} registrados<extra></extra>"),row=1,col=3)
+            customdata=list(zip(visible.renabap,visible[column],visible.usuarios_registrados)),hovertemplate=f"%{{y}}<br>{label}: %{{customdata[1]:,.0f}} usuarios<br>%{{x:,.2f}}% de %{{customdata[2]:,.0f}} registrados<extra></extra>"),row=1,col=3)
     for row in visible.itertuples():
         fig.add_annotation(x=1.04,xref="x3 domain",y=row.etiqueta,yref="y3",text=fmt(row.usuarios_registrados),showarrow=False,xanchor="left",font=dict(size=11,color="#30598F"))
     fig.add_annotation(x=1.04,xref="x3 domain",y=1.04,yref="paper",text="Usuarios<br>EdERSA",showarrow=False,xanchor="left",yanchor="bottom",font=dict(size=11,color="#30598F"))
@@ -218,40 +247,46 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
         st.info("No hay barrios para comparar.")
     else:
         fig = neighborhood_comparison_chart(visible)
-        plot(fig,"barrio_consumption_and_service",max(560,len(visible)*48+300))
+        plot(fig,NEIGHBORHOOD_CHART_KEY,max(560,len(visible)*48+300),on_select=select_neighborhood_from_chart,selection_mode="points")
         st.caption("Recorré todos los barrios con las flechas, de a 15 y en el mismo orden en los tres paneles. Cada usuario aparece una sola vez dentro del panel de consumo y una sola vez dentro del panel financiero. En rojo se muestran los usuarios con mediana histórica mayor a 1.000, calculada sobre sus consumos ≥100. ‘Sin registros de consumo’ significa que existe en el padrón pero no tiene consumo en todo el historial.")
     st.caption("Familias estimadas: se usa ‘Viviendas Estimadas’ como aproximación, con un usuario por vivienda. Sin servicio estimado = máximo(viviendas estimadas − usuarios registrados, 0). Si el padrón supera la estimación, la cobertura se muestra en 100% y se conserva la cantidad real de usuarios. Sin estimación válida no se dibuja la barra de acceso. No es una verificación territorial del servicio.")
 
     st.markdown("### Ficha del barrio")
     names = table.set_index("renabap").etiqueta.to_dict()
-    chosen = st.selectbox("Barrio",table.renabap.tolist(),format_func=lambda value:names[value],key="barrio_detail")
-    row = table.loc[table.renabap.eq(chosen)].iloc[0]
-    a,b,c,d = st.columns(4)
-    a.metric("Consumidores con registro · último período",fmt(row.consumidores_con_registro))
-    b.metric("Usuarios críticos · mediana >1.000",fmt(row.usuarios_criticos),help="Mediana histórica por usuario calculada con sus consumos ≥100.")
-    c.metric("Consumo bajo persistente",fmt(row.bajo_persistente))
-    d.metric("Sin registros en todo el historial",fmt(row.sin_historial))
-    a,b,c = st.columns(3)
-    a.metric("Mediana de consumo · ≥100",fmt(row.mediana_consumo,2))
-    b.metric("Incidencia de casos a revisar",fmt(row.incidencia_pct,2)+"%" if pd.notna(row.incidencia_pct) else "Sin base")
-    c.metric("Brecha sin medidor · estimada",fmt(row.sin_medidor_estimado))
-    st.caption(f"{fmt(row.usuarios_registrados)} usuarios registrados · {fmt(row.viviendas_estimadas)} viviendas estimadas · {fmt(row.usuarios_estadistica)} usuarios incluidos en la mediana · Tipo PASE: {row.tipo_pase}.")
+    options = table.renabap.tolist()
+    if NEIGHBORHOOD_DETAIL_KEY in st.session_state and st.session_state[NEIGHBORHOOD_DETAIL_KEY] not in options:
+        st.session_state[NEIGHBORHOOD_DETAIL_KEY] = None
+    chosen = st.selectbox("Barrio",options,index=None,placeholder="Seleccioná un barrio o tocá una barra del gráfico",format_func=lambda value:names[value],key=NEIGHBORHOOD_DETAIL_KEY)
+    if chosen is None:
+        st.info("No hay un barrio seleccionado. Elegí uno en la lista o tocá su fila en el gráfico para abrir la ficha.")
+    else:
+        row = table.loc[table.renabap.eq(chosen)].iloc[0]
+        a,b,c,d = st.columns(4)
+        a.metric("Consumidores con registro · último período",fmt(row.consumidores_con_registro))
+        b.metric("Usuarios críticos · mediana >1.000",fmt(row.usuarios_criticos),help="Mediana histórica por usuario calculada con sus consumos ≥100.")
+        c.metric("Consumo bajo persistente",fmt(row.bajo_persistente))
+        d.metric("Sin registros en todo el historial",fmt(row.sin_historial))
+        a,b,c = st.columns(3)
+        a.metric("Mediana de consumo · ≥100",fmt(row.mediana_consumo,2))
+        b.metric("Incidencia de casos a revisar",fmt(row.incidencia_pct,2)+"%" if pd.notna(row.incidencia_pct) else "Sin base")
+        c.metric("Brecha sin medidor · estimada",fmt(row.sin_medidor_estimado))
+        st.caption(f"{fmt(row.usuarios_registrados)} usuarios registrados · {fmt(row.viviendas_estimadas)} viviendas estimadas · {fmt(row.usuarios_estadistica)} usuarios incluidos en la mediana · Tipo PASE: {row.tipo_pase}.")
 
-    st.markdown("#### Deuda y estado del suministro")
-    a,b,c,d = st.columns(4)
-    a.metric("Con deuda",fmt(row.usuarios_con_deuda),help="Cantidad de usuarios del barrio clasificados con Deuda reciente, Deuda vencida o Incobrable +270.")
-    b.metric("Incidencia",fmt(row.incidencia_deuda_pct,2)+"%" if pd.notna(row.incidencia_deuda_pct) else "Sin base",help="Porcentaje de usuarios con deuda sobre todos los usuarios registrados en este barrio.")
-    c.metric("Media +60",fmt(row.deuda_media_60_mas,2),help="Importe vencido promedio por usuario del barrio con saldo positivo de 60 días o más. No incluye deuda reciente ni Subtotal I.")
-    d.metric("Incobrable +270",fmt(row.deudas_incobrables),help="Cantidad de usuarios del barrio con saldo positivo en el tramo de más de 270 días.")
-    a,b = st.columns(2)
-    a.metric("Conectados con deuda",fmt(row.deudores_conectados),help="Usuarios con deuda cuyo estado de suministro es CONE (Conectado).")
-    b.metric("Otro estado con deuda",fmt(row.deudores_otro_suministro),help="Usuarios con deuda cuyo suministro no está Conectado. Engloba Aviso de corte (AVIS), Suspendido (SUSP), Corte (CORT) y cualquier otro código no definido.")
-    st.markdown("##### Usuarios por estado financiero")
-    a,b,c,d = st.columns(4)
-    a.metric("Sin deuda",fmt(row.usuarios_sin_deuda),help="Usuarios del barrio sin deuda registrada ni comprobantes adeudados.")
-    b.metric("Reciente",fmt(row.deudas_recientes),help="Usuarios con deuda de hasta 60 días o con comprobantes adeudados, sin saldo positivo mayor a 60 días.")
-    c.metric("Vencida +60",fmt(row.deudas_vencidas),help="Usuarios con saldo positivo mayor a 60 días, sin saldo en el tramo de más de 270 días.")
-    d.metric("Incobrable +270",fmt(row.deudas_incobrables),help="Usuarios con saldo positivo en el tramo de más de 270 días.")
+        st.markdown("#### Deuda y estado del suministro")
+        a,b,c,d = st.columns(4)
+        a.metric("Con deuda",fmt(row.usuarios_con_deuda),help="Cantidad de usuarios del barrio clasificados con Deuda reciente, Deuda vencida o Incobrable +270.")
+        b.metric("Incidencia",fmt(row.incidencia_deuda_pct,2)+"%" if pd.notna(row.incidencia_deuda_pct) else "Sin base",help="Porcentaje de usuarios con deuda sobre todos los usuarios registrados en este barrio.")
+        c.metric("Media +60",fmt(row.deuda_media_60_mas,2),help="Importe vencido promedio por usuario del barrio con saldo positivo de 60 días o más. No incluye deuda reciente ni Subtotal I.")
+        d.metric("Incobrable +270",fmt(row.deudas_incobrables),help="Cantidad de usuarios del barrio con saldo positivo en el tramo de más de 270 días.")
+        a,b = st.columns(2)
+        a.metric("Conectados con deuda",fmt(row.deudores_conectados),help="Usuarios con deuda cuyo estado de suministro es CONE (Conectado).")
+        b.metric("Otro estado con deuda",fmt(row.deudores_otro_suministro),help="Usuarios con deuda cuyo suministro no está Conectado. Engloba Aviso de corte (AVIS), Suspendido (SUSP), Corte (CORT) y cualquier otro código no definido.")
+        st.markdown("##### Usuarios por estado financiero")
+        a,b,c,d = st.columns(4)
+        a.metric("Sin deuda",fmt(row.usuarios_sin_deuda),help="Usuarios del barrio sin deuda registrada ni comprobantes adeudados.")
+        b.metric("Reciente",fmt(row.deudas_recientes),help="Usuarios con deuda de hasta 60 días o con comprobantes adeudados, sin saldo positivo mayor a 60 días.")
+        c.metric("Vencida +60",fmt(row.deudas_vencidas),help="Usuarios con saldo positivo mayor a 60 días, sin saldo en el tramo de más de 270 días.")
+        d.metric("Incobrable +270",fmt(row.deudas_incobrables),help="Usuarios con saldo positivo en el tramo de más de 270 días.")
 
     labels = {"renabap":"RENABAP","barrio":"Barrio","localidad":"Localidad","tipo_pase":"Tipo PASE","periodo_consumido":"Período consumido de referencia","viviendas_estimadas":"Viviendas estimadas · fuente","usuarios_registrados":"Usuarios registrados","usuarios_con_deuda":"Usuarios con deuda","usuarios_sin_deuda":"Sin deuda · usuarios","incidencia_deuda_pct":"Deuda · % de usuarios registrados","deuda_media_60_mas":"Media de importe vencido +60 días","deudas_incobrables":"Incobrable +270 · usuarios","deudas_vencidas":"Deuda vencida · usuarios","deudas_recientes":"Deuda reciente · usuarios","deudores_conectados":"Conectados con deuda","deudores_otro_suministro":"Otro estado con deuda","consumidores_con_registro":"Usuarios con registro · último período","usuarios_estadistica":"Usuarios con consumo ≥100 · último período","mediana_consumo":"Mediana de consumo · ≥100","usuarios_criticos":"Usuarios críticos · mediana histórica >1.000","bajo_persistente":"Consumo <100 persistente · usuarios","sin_historial":"Sin registros en todo el historial · usuarios","posibles_irregulares":"Casos a revisar · usuarios","incidencia_pct":"Incidencia · % de usuarios registrados","sin_medidor_estimado":"Sin medidor · brecha estimada","brecha_sin_medidor_pct":"Brecha · % de viviendas estimadas","cobertura_servicio_pct":"Servicio registrado · % de viviendas estimadas","sin_dato_ultimo_con_historia":"Sin dato último período · con historial","usuarios_sobre_estimacion":"Usuarios por encima de viviendas estimadas"}
     export = table[list(labels)].rename(columns=labels)
