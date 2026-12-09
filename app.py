@@ -104,6 +104,61 @@ def signal_card(label, value):
     )
 
 
+def user_title_with_copy(user_id):
+    """Render the user ID as a title with a clipboard button beside it."""
+    safe_id = html.escape(str(user_id))
+    javascript_id = json.dumps(str(user_id)).replace("</", "<\\/")
+    st.iframe(
+        f"""
+        <div class="user-title-row">
+          <h3>{safe_id}</h3>
+          <button id="copy-user-id" type="button" onclick="copyUserId()" aria-label="Copiar ID de usuario" title="Copiar ID de usuario">
+            <span aria-hidden="true">⧉</span><span id="copy-label">Copiar ID</span>
+          </button>
+        </div>
+        <script>
+          const userId = {javascript_id};
+          async function copyUserId() {{
+            const button = document.getElementById("copy-user-id");
+            const label = document.getElementById("copy-label");
+            try {{
+              if (navigator.clipboard && window.isSecureContext) {{
+                await navigator.clipboard.writeText(userId);
+              }} else {{
+                const input = document.createElement("textarea");
+                input.value = userId;
+                input.style.position = "fixed";
+                input.style.opacity = "0";
+                document.body.appendChild(input);
+                input.focus();
+                input.select();
+                document.execCommand("copy");
+                input.remove();
+              }}
+              label.textContent = "Copiado";
+              button.classList.add("copied");
+              setTimeout(() => {{ label.textContent = "Copiar ID"; button.classList.remove("copied"); }}, 1600);
+            }} catch (error) {{
+              label.textContent = "No se pudo copiar";
+              setTimeout(() => {{ label.textContent = "Copiar ID"; }}, 2000);
+            }}
+          }}
+        </script>
+        <style>
+          html,body{{margin:0;background:transparent;font-family:Arial,sans-serif;color:#36506B}}
+          .user-title-row{{display:flex;align-items:center;gap:12px;min-height:48px}}
+          h3{{margin:0;font-size:1.75rem;line-height:1.2;letter-spacing:-.035em;color:#152B42}}
+          button{{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid #B9C8D8;border-radius:8px;background:#FFF;color:#30598F;font-size:.82rem;font-weight:600;cursor:pointer}}
+          button:hover{{border-color:#30598F;background:#F4F8FC}}
+          button:focus-visible{{outline:3px solid rgba(48,89,143,.25);outline-offset:2px}}
+          button.copied{{border-color:#2E7D32;color:#2E7D32;background:#F0F8F2}}
+        </style>
+        """,
+        height=58,
+        alt=f"ID de usuario {safe_id} con botón para copiar",
+    )
+
+
 def chart(fig, key=None, height=320, top_margin=15, plot_background="rgba(0,0,0,0)"):
     fig.update_layout(template="plotly_white", height=height, margin=dict(l=12, r=12, t=top_margin, b=15), font=dict(family="Arial", color="#36506B"), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor=plot_background, colorway=COLORS, legend_title_text="", separators=",.")
     fig.update_xaxes(showgrid=False)
@@ -415,7 +470,7 @@ elif section == "Ficha de usuarios":
     selected_id = st.selectbox("Ficha de usuario", options_ids, index=default_index, key="selected_user_" + str(default_index), help="La ficha muestra las mediciones de consumo dentro de la ventana seleccionada.")
     row = view.loc[view.usuario_id.eq(selected_id)].iloc[0]
     st.divider()
-    st.markdown(f"### {selected_id}")
+    user_title_with_copy(selected_id)
     st.markdown("#### Ubicación y suministro")
     barrio_col, locality_col, supply_col = st.columns(3)
     barrio_col.metric("Barrio", row.barrio)
