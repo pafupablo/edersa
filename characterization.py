@@ -265,7 +265,7 @@ def render_characterization(survey_data, records, fetched_at, csv_bytes):
     </style>""", unsafe_allow_html=True)
     h = records.loc[records.residencial].copy()
     people = survey_data.people.loc[survey_data.people.survey_uuid.isin(h.survey_uuid)].copy()
-    st.markdown('<div class="survey-hero"><small>EDERSA · CARACTERIZACIÓN DE HOGARES</small><h1>Cómo se vive y se usa la energía</h1><p>Una lectura de las encuestas para conocer quiénes habitan las viviendas, cómo se construyen y qué condiciones de abrigo y seguridad eléctrica se declaran.</p></div>', unsafe_allow_html=True)
+    st.markdown('<div class="survey-hero"><small>EDERSA · ENCUESTAS HOGARES</small><h1>Cómo se vive y se usa la energía</h1><p>Una lectura de las encuestas para conocer quiénes habitan las viviendas, cómo se construyen y qué condiciones de abrigo y seguridad eléctrica se declaran.</p></div>', unsafe_allow_html=True)
     st.caption(f"Recorrido de la selección: {fmt(len(records))} registros de campo → {fmt(records.completa.sum())} encuestas completadas → {fmt(len(h))} encuestas residenciales. Fecha de la copia / lectura: {str(fetched_at).split('T')[0]}.")
     if h.empty:
         st.info("No hay encuestas residenciales completas para estos filtros. Probá ampliar la selección territorial.")

@@ -253,9 +253,9 @@ all_periods = [pd.Timestamp(p) for p in all_periods]
 
 with st.sidebar:
     st.divider()
-    section = st.radio("Navegación", ["General", "Ficha de usuarios", "Barrios", "Comparar grupos", "Intervenciones", "Caracterización hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
+    section = st.radio("Navegación", ["General", "Ficha de usuarios", "Barrios", "Comparar grupos", "Intervenciones", "Encuestas hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
     st.divider()
-    st.markdown("#### Selección de encuestas" if section == "Caracterización hogares" else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
+    st.markdown("#### Selección de encuestas" if section == "Encuestas hogares" else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
     if st.button("Limpiar filtros", width="stretch"):
         for key in list(st.session_state):
             if key.startswith(("filter_", "survey_filter_", "barrio_filter_", "user_median_")) or key == "barrio_detail":
@@ -276,7 +276,7 @@ with st.sidebar:
         if selected:
             filtered = filtered.loc[filtered[column].isin(selected)]
 
-    if section == "Caracterización hogares":
+    if section == "Encuestas hogares":
         survey_selected = dataset.surveys.records.copy()
         def survey_filter(label, column):
             global survey_selected
@@ -346,7 +346,7 @@ with st.sidebar:
 
 source_controls(options, mode)
 
-if section == "Caracterización hogares":
+if section == "Encuestas hogares":
     render_characterization(dataset.surveys, survey_selected, fetched_at, csv_bytes)
     st.stop()
 
@@ -677,7 +677,7 @@ elif section == "Ficha de usuarios":
     st.markdown("#### Encuesta residencial vinculada")
     household_surveys = dataset.surveys.records.loc[dataset.surveys.records.residencial & dataset.surveys.records.usuario_id.eq(selected_id)].sort_values("fecha_encuesta", ascending=False)
     if household_surveys.empty:
-        st.caption("Sin encuesta residencial con NIS o DNI confirmado para este usuario. La caracterización territorial completa está disponible en Caracterización hogares.")
+        st.caption("Sin encuesta residencial con NIS o DNI confirmado para este usuario. La información territorial completa está disponible en Encuestas hogares.")
     else:
         survey_row = household_surveys.iloc[0]
         render_linked_household(survey_row)
@@ -774,7 +774,7 @@ elif section == "Intervenciones":
             confirmed = confirmed.loc[confirmed.solucion.isin(chosen_type)]
         if chosen_state:
             confirmed = confirmed.loc[confirmed.estado.isin(chosen_state)]
-        labels = {"registro_id": "Registro", "fila_fuente": "Fila fuente", "usuario_id": "Usua_ID", "solucion": "Solución / propuesta", "estado": "Estado", "fecha": "Fecha", "fecha_fuente": "Fecha o nota original", "barrio_fuente": "Barrio informado", "criterio": "Criterio del vínculo"}
+        labels = {"fila_fuente": "Fila fuente", "usuario_id": "Usua_ID", "solucion": "Solución / propuesta", "estado": "Estado", "fecha": "Fecha", "fecha_fuente": "Fecha o nota original", "barrio_fuente": "Barrio informado", "criterio": "Criterio del vínculo"}
         shown_events = confirmed.sort_values("fecha", ascending=False, na_position="last")[list(labels)].rename(columns=labels)
         st.dataframe(shown_events, hide_index=True, width="stretch")
         st.download_button("Descargar intervenciones vinculadas · CSV", csv_bytes(shown_events), "edersa_intervenciones.csv", "text/csv")

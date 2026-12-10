@@ -114,6 +114,12 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertIn("row_height=26", source)
         self.assertNotIn('"Mostrar columnas de programa e intervenciones"', source)
 
+    def test_uses_household_surveys_name_and_hides_intervention_record_id(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"Encuestas hogares"', source)
+        self.assertNotIn('"Caracterización hogares"', source)
+        self.assertNotIn('{"registro_id": "Registro"', source)
+
 
 if __name__ == "__main__":
     unittest.main()
