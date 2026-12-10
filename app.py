@@ -48,6 +48,35 @@ h1,h2,h3{letter-spacing:-.035em}
 
 COLORS = ["#30598F", "#EBAE00", "#008DB8", "#6E86AF", "#B27D00", "#8ABBD6", "#634C99", "#52705A", "#AE6672", "#806B51", "#576070", "#B6A3CF"]
 
+FILTER_ICONS = {
+    "Fuente de datos": "🔄",
+    "Departamento": "🗺️",
+    "Localidad": "📍",
+    "Barrio · localidad · RENABAP": "🏠",
+    "Barrio de la encuesta": "🏠",
+    "PASE": "🧱",
+    "Tipo PASE": "🧱",
+    "Tipo PASE del barrio": "🧱",
+    "Estado del suministro": "⚡",
+    "Estado financiero": "💵",
+    "Encuesta de hogar vinculada": "📋",
+    "Programa": "🎯",
+    "Ejecución registrada · cualquier fecha": "🛠️",
+    "Registro de gas": "🔥",
+    "Con consumo ≥100 en algún período": "📊",
+    "Buscar Usua_ID o NIS": "🔎",
+    "Manzana": "▦",
+    "Lote": "📐",
+    "Universo de lectura": "🔗",
+    "Períodos consumidos": "📅",
+}
+
+
+def filter_label(label):
+    """Add a compact visual cue without changing widget keys or filter logic."""
+    icon = FILTER_ICONS.get(label)
+    return f"{icon} {label}" if icon else label
+
 
 def fmt(value, decimals=0):
     if pd.isna(value):
@@ -178,7 +207,7 @@ def source_controls(options, mode):
     with st.sidebar:
         st.divider()
         st.caption("FUENTES Y ACTUALIZACIÓN")
-        st.selectbox("Fuente de datos", options, index=options.index(mode), key="source_mode")
+        st.selectbox(filter_label("Fuente de datos"), options, index=options.index(mode), key="source_mode")
         if st.button("↻ Actualizar datos", width="stretch"):
             cached_load.clear()
             st.rerun()
@@ -245,7 +274,7 @@ with st.sidebar:
         key = f"filter_{column}"
         if key in st.session_state:
             st.session_state[key] = [v for v in st.session_state[key] if v in values]
-        selected = st.multiselect(label, values, key=key, placeholder="Todos", format_func=format_func)
+        selected = st.multiselect(filter_label(label), values, key=key, placeholder="Todos", format_func=format_func)
         if selected:
             filtered = filtered.loc[filtered[column].isin(selected)]
 
@@ -257,7 +286,7 @@ with st.sidebar:
             key = "survey_filter_" + column
             if key in st.session_state:
                 st.session_state[key] = [v for v in st.session_state[key] if v in values]
-            selection = st.multiselect(label, values, key=key, placeholder="Todos")
+            selection = st.multiselect(filter_label(label), values, key=key, placeholder="Todos")
             if selection:
                 survey_selected = survey_selected.loc[survey_selected[column].astype(str).isin(selection)]
         survey_filter("Departamento", "departamento_encuesta")
@@ -267,7 +296,7 @@ with st.sidebar:
         with st.expander("Ubicación y vínculo al padrón"):
             survey_filter("Manzana", "manzana")
             survey_filter("Lote", "lote")
-            scope = st.selectbox("Universo de lectura", ["Todas las encuestas", "Solo vínculo confirmado con el padrón"], key="survey_filter_scope")
+            scope = st.selectbox(filter_label("Universo de lectura"), ["Todas las encuestas", "Solo vínculo confirmado con el padrón"], key="survey_filter_scope")
             if scope != "Todas las encuestas":
                 survey_selected = survey_selected.loc[survey_selected.usuario_id.ne("")]
         st.caption(f"{fmt(survey_selected.residencial.sum())} encuestas residenciales completas")
@@ -281,7 +310,7 @@ with st.sidebar:
             key = "barrio_filter_" + column
             if key in st.session_state:
                 st.session_state[key] = [value for value in st.session_state[key] if value in values]
-            selected = st.multiselect(label, values, key=key, placeholder="Todos")
+            selected = st.multiselect(filter_label(label), values, key=key, placeholder="Todos")
             if selected:
                 neighborhoods_selected = neighborhoods_selected.loc[neighborhoods_selected[column].isin(selected)]
         barrio_filter("Departamento", "departamento_barrio")
@@ -297,7 +326,7 @@ with st.sidebar:
         multiselect_filter("Estado del suministro", "estado_suministro")
         multiselect_filter("Estado financiero", "estado_deuda", order=["Sin deuda", "Deuda reciente", "Deuda vencida", "Incobrable +270"])
         survey_status = st.selectbox(
-            "Encuesta de hogar vinculada",
+            filter_label("Encuesta de hogar vinculada"),
             ["Todos", "Sí", "No"],
             key="filter_household_survey",
             help="Sí indica que el usuario tiene al menos una encuesta residencial vinculada de forma confirmada.",
@@ -308,10 +337,10 @@ with st.sidebar:
         with st.expander("Más filtros"):
             multiselect_filter("Registro de gas", "gas")
             for label, col in [("Con consumo ≥100 en algún período", "tiene_consumo_estadistico")]:
-                choice = st.selectbox(label, ["Todos", "Sí", "No"], key=f"filter_{col}")
+                choice = st.selectbox(filter_label(label), ["Todos", "Sí", "No"], key=f"filter_{col}")
                 if choice != "Todos":
                     filtered = filtered.loc[filtered[col].eq(choice == "Sí")]
-        search = st.text_input("Buscar Usua_ID o NIS", key="filter_search", placeholder="Escribí parte del identificador")
+        search = st.text_input(filter_label("Buscar Usua_ID o NIS"), key="filter_search", placeholder="Escribí parte del identificador")
         if search.strip():
             query = search.strip().casefold()
             filtered = filtered.loc[filtered.usuario_id.str.casefold().str.contains(query, regex=False) | filtered.nis.str.casefold().str.contains(query, regex=False)]
@@ -342,7 +371,7 @@ if section not in ("Fuente y metodología", "Intervenciones") and filtered.empty
 periods = all_periods
 if section not in ("Fuente y metodología", "Intervenciones") and all_periods:
     if len(all_periods) > 1:
-        start, end = st.select_slider("Períodos consumidos", options=all_periods, value=(all_periods[0], all_periods[-1]), format_func=label_period, key="consumed_period_window")
+        start, end = st.select_slider(filter_label("Períodos consumidos"), options=all_periods, value=(all_periods[0], all_periods[-1]), format_func=label_period, key="consumed_period_window")
         periods = [p for p in all_periods if start <= p <= end]
     else:
         st.caption(f"Período disponible: {label_period(all_periods[0])}")
@@ -454,16 +483,29 @@ elif section == "Ficha de usuarios":
         st.info("No hay usuarios con una mediana dentro de este rango.")
         st.stop()
     st.caption("Deuda vencida: suma de los tramos mayores a 60 días. Quien no figura en el listado se clasifica Sin deuda. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
+    show_extended_user_columns = st.toggle(
+        "Mostrar columnas de programa e intervenciones",
+        value=False,
+        help="La vista compacta prioriza identificación, consumo y ubicación. Activá esta opción para agregar programa, soluciones e intervenciones.",
+    )
+    table_headers = [("Usuario","ID"),("Usuario","NIS"),("Deuda",">60 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","Tipo"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")]
     compact_listing = listing.copy()
-    compact_listing.columns = pd.MultiIndex.from_tuples([("Usuario","ID"),("Usuario","NIS"),("Deuda",">60 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","Tipo"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")])
+    compact_listing.columns = pd.MultiIndex.from_tuples(table_headers)
+    if not show_extended_user_columns:
+        compact_listing = compact_listing.loc[:, table_headers[:10]]
     styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(signal_style,subset=[("Suministro","Estado"),("Consumo","Tipo")]).format({("Deuda",">60 días"): lambda value: fmt(value, 2), ("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
     # Posiciones Arrow: el índice oculto ocupa la posición cero.
-    configs = {i:st.column_config.Column(width=width) for i,width in enumerate([125,90,105,105,75,75,80,140,115,75,85,155,155],start=1)}
-    configs[3] = st.column_config.NumberColumn(width=105,help="Suma de saldos vencidos de más de 60 días. Cero incluye a quienes no figuran en el listado de deuda.",format="%.2f")
-    configs[5] = st.column_config.NumberColumn(width=75,help="Mediana de los consumos ≥100 del usuario dentro de la ventana seleccionada.",format="%.2f")
-    configs[6] = st.column_config.NumberColumn(width=75,help="Cantidad de registros de consumo en la ventana seleccionada, incluidos los menores a 100.",format="%d")
-    configs[7] = st.column_config.TextColumn(width=110,help="Verde: consumo normal. Amarillo: consumo bajo. Rojo: consumo crítico. Gris: sin dato reciente o sin historial.")
-    event = st.dataframe(styled_listing, hide_index=True, width="stretch", height=350, row_height=30, on_select="rerun", selection_mode="single-row", column_config=configs, key="user_table_" + str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum()))
+    table_widths = [115,82,92,92,70,68,92,120,100,68,78,135,135]
+    visible_widths = table_widths if show_extended_user_columns else table_widths[:10]
+    configs = {i:st.column_config.Column(width=width) for i,width in enumerate(visible_widths,start=1)}
+    configs[1] = st.column_config.Column(width=115,pinned=True,help="Identificador del usuario. Permanece visible al desplazarse horizontalmente.")
+    configs[2] = st.column_config.Column(width=82,pinned=True,help="Número de identificación del suministro. Permanece visible al desplazarse horizontalmente.")
+    configs[3] = st.column_config.NumberColumn(width=92,help="Suma de saldos vencidos de más de 60 días. Cero incluye a quienes no figuran en el listado de deuda.",format="%.2f")
+    configs[5] = st.column_config.NumberColumn(width=70,help="Mediana de los consumos ≥100 del usuario dentro de la ventana seleccionada.",format="%.2f")
+    configs[6] = st.column_config.NumberColumn(width=68,help="Cantidad de registros de consumo en la ventana seleccionada, incluidos los menores a 100.",format="%d")
+    configs[7] = st.column_config.TextColumn(width=92,help="Verde: consumo normal. Amarillo: consumo bajo. Rojo: consumo crítico. Gris: sin dato reciente o sin historial.")
+    table_mode = "extended" if show_extended_user_columns else "compact"
+    event = st.dataframe(styled_listing, hide_index=True, width="stretch", height=460, row_height=26, on_select="rerun", selection_mode="single-row", column_config=configs, key=f"user_table_{table_mode}_" + str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum()))
     listing_export = listing.copy()
     listing_export.insert(2, "Fecha de alta", view.fecha_alta.map(lambda value: value.strftime("%d/%m/%Y") if pd.notna(value) else UNKNOWN))
     listing_export.insert(3, f"Antigüedad al cierre · {label_period(latest)}", view.antiguedad_meses.map(format_tenure))

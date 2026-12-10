@@ -48,6 +48,22 @@ class PaseFilterTests(unittest.TestCase):
         self.assertNotIn('multiselect_filter("Categoría · código", "categoria")', source)
 
 
+class SidebarFilterIconTests(unittest.TestCase):
+    def test_primary_filters_use_consistent_icons(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        for label, icon in {
+            "Barrio · localidad · RENABAP": "🏠",
+            "Estado del suministro": "⚡",
+            "Estado financiero": "💵",
+            "Encuesta de hogar vinculada": "📋",
+            "Registro de gas": "🔥",
+            "Buscar Usua_ID o NIS": "🔎",
+        }.items():
+            self.assertIn(f'"{label}": "{icon}"', source)
+        self.assertIn("st.multiselect(filter_label(label)", source)
+        self.assertIn('st.text_input(filter_label("Buscar Usua_ID o NIS")', source)
+
+
 class UserMedianRangeFilterTests(unittest.TestCase):
     def setUp(self):
         self.users = pd.DataFrame({"usuario_id": ["bajo", "medio", "alto", "sin-mediana"], "mediana_usuario": [100, 500, 900, None]})
@@ -71,6 +87,13 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertIn('st.markdown("#### Filtra para seleccionar usuarios.")', source)
         self.assertNotIn("Del conjunto a cada usuario", source)
         self.assertNotIn("Unidad de análisis actual", source)
+
+    def test_user_table_defaults_to_a_compact_readable_view(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"Mostrar columnas de programa e intervenciones"', source)
+        self.assertIn("value=False", source)
+        self.assertIn("pinned=True", source)
+        self.assertIn("height=460, row_height=26", source)
 
 
 if __name__ == "__main__":
