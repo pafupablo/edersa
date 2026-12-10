@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from sidebar_filters import filter_household_survey_status, filter_user_median_range, pase_filter_label
+from sidebar_filters import barrio_renabap_label, filter_household_survey_status, filter_user_median_range, pase_filter_label
 
 
 class HouseholdSurveyFilterTests(unittest.TestCase):
@@ -47,12 +47,27 @@ class PaseFilterTests(unittest.TestCase):
         self.assertNotIn('multiselect_filter("Tipo PASE del barrio", "tipo_pase")', source)
         self.assertNotIn('multiselect_filter("Categoría · código", "categoria")', source)
 
+    def test_pase_filters_do_not_have_an_icon(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        icon_config = source.split("FILTER_ICONS = {", 1)[1].split("}", 1)[0]
+        self.assertNotIn('"PASE":', icon_config)
+        self.assertNotIn('"Tipo PASE":', icon_config)
+        self.assertNotIn('"Tipo PASE del barrio":', icon_config)
+
+
+class BarrioRenabapLabelTests(unittest.TestCase):
+    def test_shows_barrio_and_renabap_id(self):
+        self.assertEqual(barrio_renabap_label("El Progreso · Cinco Saltos · 5717"), "El Progreso (ID: 5717)")
+
+    def test_keeps_unlinked_barrio_labels(self):
+        self.assertEqual(barrio_renabap_label("Sin barrio vinculado"), "Sin barrio vinculado")
+
 
 class SidebarFilterIconTests(unittest.TestCase):
     def test_primary_filters_use_consistent_icons(self):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
         for label, icon in {
-            "Barrio · localidad · RENABAP": "🏠",
+            "Barrio RENABAP": "🏠",
             "Estado del suministro": "⚡",
             "Estado financiero": "💵",
             "Encuesta de hogar vinculada": "📋",
@@ -88,12 +103,16 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertNotIn("Del conjunto a cada usuario", source)
         self.assertNotIn("Unidad de análisis actual", source)
 
-    def test_user_table_defaults_to_a_compact_readable_view(self):
+    def test_user_table_defaults_to_all_columns_and_supports_cell_details(self):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
-        self.assertIn('"Mostrar columnas de programa e intervenciones"', source)
-        self.assertIn("value=False", source)
+        self.assertIn('"Columnas visibles"', source)
+        self.assertIn('st.checkbox(column, value=True', source)
         self.assertIn("pinned=True", source)
-        self.assertIn("height=460, row_height=26", source)
+        self.assertIn('format="%.0f mil"', source)
+        self.assertIn('selection_mode=["single-row", "single-cell"]', source)
+        self.assertIn("height=460", source)
+        self.assertIn("row_height=26", source)
+        self.assertNotIn('"Mostrar columnas de programa e intervenciones"', source)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,8 @@ import streamlit as st
 from data_access import ROOT, SOURCES, load_local, local_available
 from automatic_data_access import automatic_available, load_automatic
 from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
-from sidebar_filters import filter_household_survey_status, filter_user_median_range, pase_filter_label
+from sidebar_filters import barrio_renabap_label, filter_household_survey_status, filter_user_median_range, pase_filter_label
+from user_table import debt_in_thousands, short_barrio, short_consumption, short_pase, short_solutions, short_supply
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
 from characterization import render_characterization, render_linked_household
 from neighborhoods import render_neighborhoods
@@ -52,11 +53,8 @@ FILTER_ICONS = {
     "Fuente de datos": "🔄",
     "Departamento": "🗺️",
     "Localidad": "📍",
-    "Barrio · localidad · RENABAP": "🏠",
+    "Barrio RENABAP": "🏠",
     "Barrio de la encuesta": "🏠",
-    "PASE": "🧱",
-    "Tipo PASE": "🧱",
-    "Tipo PASE del barrio": "🧱",
     "Estado del suministro": "⚡",
     "Estado financiero": "💵",
     "Encuesta de hogar vinculada": "📋",
@@ -304,24 +302,24 @@ with st.sidebar:
     elif section == "Barrios":
         neighborhoods_selected = dataset.neighborhoods.copy()
         neighborhoods_selected["etiqueta_barrio"] = neighborhoods_selected.barrio + " · " + neighborhoods_selected.localidad + " · " + neighborhoods_selected.renabap
-        def barrio_filter(label, column):
+        def barrio_filter(label, column, format_func=str):
             global neighborhoods_selected
             values = sorted(neighborhoods_selected[column].dropna().astype(str).unique())
             key = "barrio_filter_" + column
             if key in st.session_state:
                 st.session_state[key] = [value for value in st.session_state[key] if value in values]
-            selected = st.multiselect(filter_label(label), values, key=key, placeholder="Todos")
+            selected = st.multiselect(filter_label(label), values, key=key, placeholder="Todos", format_func=format_func)
             if selected:
                 neighborhoods_selected = neighborhoods_selected.loc[neighborhoods_selected[column].isin(selected)]
         barrio_filter("Departamento", "departamento_barrio")
         barrio_filter("Localidad", "localidad")
-        barrio_filter("Barrio · localidad · RENABAP", "etiqueta_barrio")
+        barrio_filter("Barrio RENABAP", "etiqueta_barrio", format_func=barrio_renabap_label)
         barrio_filter("Tipo PASE", "tipo_pase")
         st.caption(f"{fmt(len(neighborhoods_selected))} barrios. Se incluyen también los que no tienen usuarios en el padrón.")
     else:
         multiselect_filter("Departamento", "departamento")
         multiselect_filter("Localidad", "localidad")
-        multiselect_filter("Barrio · localidad · RENABAP", "barrio_etiqueta")
+        multiselect_filter("Barrio RENABAP", "barrio_etiqueta", format_func=barrio_renabap_label)
         multiselect_filter("PASE", "tipo_pase", format_func=pase_filter_label)
         multiselect_filter("Estado del suministro", "estado_suministro")
         multiselect_filter("Estado financiero", "estado_deuda", order=["Sin deuda", "Deuda reciente", "Deuda vencida", "Incobrable +270"])
@@ -478,40 +476,118 @@ elif section == "Ficha de usuarios":
         view = filter_user_median_range(view, median_from, median_to)
     columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_60_mas": "Deuda >60 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
     listing = view[list(columns)].rename(columns=columns).reset_index(drop=True)
-    st.caption(f"{fmt(len(view))} usuarios cumplen el rango de mediana. Seleccioná una fila para abrir su ficha; también podés buscar por identificador con los filtros.")
+    st.caption(f"{fmt(len(view))} usuarios cumplen el rango de mediana. Tocá una celda para ver el dato completo y abrir la ficha de ese usuario.")
     if view.empty:
         st.info("No hay usuarios con una mediana dentro de este rango.")
         st.stop()
     st.caption("Deuda vencida: suma de los tramos mayores a 60 días. Quien no figura en el listado se clasifica Sin deuda. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
-    show_extended_user_columns = st.toggle(
-        "Mostrar columnas de programa e intervenciones",
-        value=False,
-        help="La vista compacta prioriza identificación, consumo y ubicación. Activá esta opción para agregar programa, soluciones e intervenciones.",
+    table_options = ["Deuda +60", "Suministro", "Mediana", "Mediciones", "Consumo", "Barrio", "Localidad", "PASE", "Programa", "Soluciones", "Ejecutadas"]
+    with st.popover(
+        "Columnas visibles",
+        icon=":material/view_column:",
+        help="ID y NIS permanecen siempre visibles. El resto de las columnas se puede activar o desactivar.",
+    ):
+        st.caption("Todas están visibles por defecto.")
+        visibility_columns = st.columns(2)
+        visible_optional_columns = []
+        for position, column in enumerate(table_options):
+            with visibility_columns[position % 2]:
+                if st.checkbox(column, value=True, key=f"user_table_column_{position}"):
+                    visible_optional_columns.append(column)
+
+    table_listing = pd.DataFrame({
+        "ID": listing["Usua_ID"],
+        "NIS": listing["NIS"],
+        "Deuda +60": listing["Deuda >60 días"].map(debt_in_thousands),
+        "Suministro": listing["Estado del suministro"].map(short_supply),
+        "Mediana": listing["Mediana"],
+        "Mediciones": listing["Mediciones de consumo"],
+        "Consumo": listing["Tipo de consumo"].map(short_consumption),
+        "Barrio": listing["Barrio"].map(short_barrio),
+        "Localidad": listing["Localidad"].replace({UNKNOWN: "Sin info."}),
+        "PASE": listing["Tipo PASE"].map(short_pase),
+        "Programa": listing["Programa"],
+        "Soluciones": listing["Soluciones registradas"].map(short_solutions),
+        "Ejecutadas": listing["Intervenciones ejecutadas"].map(lambda value: short_solutions(value, "ejecuciones")),
+    })
+    visible_columns = ["ID", "NIS", *[column for column in table_options if column in visible_optional_columns]]
+    visible_listing = table_listing[visible_columns]
+    styled_listing = visible_listing.style
+    if "Mediana" in visible_columns:
+        styled_listing = styled_listing.map(median_style, subset=["Mediana"])
+    table_signal_values = {"Normal": "Consumo normal", "Bajo": "Consumo bajo", "Crítico": "Consumo crítico", "Sin dato": "Sin dato reciente"}
+    for signal_column in ("Suministro", "Consumo"):
+        if signal_column in visible_columns:
+            styled_listing = styled_listing.map(lambda value: signal_style(table_signal_values.get(value, value)), subset=[signal_column])
+    table_formatters = {}
+    if "Mediana" in visible_columns:
+        table_formatters["Mediana"] = lambda value: fmt(value, 0)
+    if "Mediciones" in visible_columns:
+        table_formatters["Mediciones"] = lambda value: fmt(value, 0)
+    styled_listing = styled_listing.format(table_formatters, na_rep="—")
+
+    configs = {
+        "ID": st.column_config.Column(width=115,pinned=True,help="Identificador del usuario. Permanece visible al desplazarse horizontalmente."),
+        "NIS": st.column_config.Column(width=82,pinned=True,help="Número de identificación del suministro. Permanece visible al desplazarse horizontalmente."),
+        "Deuda +60": st.column_config.NumberColumn(width=85,help="Importe vencido de más de 60 días expresado en miles. Tocá la celda para ver el valor completo.",format="%.0f mil"),
+        "Suministro": st.column_config.TextColumn(width=88),
+        "Mediana": st.column_config.NumberColumn(width=70,help="Mediana de consumos ≥100 en la ventana seleccionada.",format="%.0f"),
+        "Mediciones": st.column_config.NumberColumn(width=72,help="Cantidad de registros de consumo en la ventana seleccionada.",format="%d"),
+        "Consumo": st.column_config.TextColumn(width=78),
+        "Barrio": st.column_config.TextColumn(width=112,help="Tocá la celda para ver barrio, localidad e ID RENABAP."),
+        "Localidad": st.column_config.TextColumn(width=95),
+        "PASE": st.column_config.TextColumn(width=68),
+        "Programa": st.column_config.TextColumn(width=72),
+        "Soluciones": st.column_config.TextColumn(width=105,help="Las celdas con varias soluciones muestran solo la cantidad. Tocá para ver el detalle."),
+        "Ejecutadas": st.column_config.TextColumn(width=105,help="Las celdas con varias ejecuciones muestran solo la cantidad. Tocá para ver el detalle."),
+    }
+    table_data_hash = str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum())
+    columns_signature = "-".join(str(table_options.index(column)) for column in visible_optional_columns)
+    event = st.dataframe(
+        styled_listing,
+        hide_index=True,
+        width="stretch",
+        height=460,
+        row_height=26,
+        on_select="rerun",
+        selection_mode=["single-row", "single-cell"],
+        column_config=configs,
+        key=f"user_table_{columns_signature}_{table_data_hash}",
     )
-    table_headers = [("Usuario","ID"),("Usuario","NIS"),("Deuda",">60 días"),("Suministro","Estado"),("Mediana","consumo"),("Mediciones","de consumo"),("Consumo","Tipo"),("Ubicación","Barrio"),("Ubicación","Localidad"),("Tipo","PASE"),("Programa","300 / No 300"),("Soluciones","registradas"),("Intervenciones","ejecutadas")]
-    compact_listing = listing.copy()
-    compact_listing.columns = pd.MultiIndex.from_tuples(table_headers)
-    if not show_extended_user_columns:
-        compact_listing = compact_listing.loc[:, table_headers[:10]]
-    styled_listing = compact_listing.style.map(median_style, subset=[("Mediana","consumo")]).map(signal_style,subset=[("Suministro","Estado"),("Consumo","Tipo")]).format({("Deuda",">60 días"): lambda value: fmt(value, 2), ("Mediana","consumo"): lambda value: fmt(value, 2), ("Mediciones","de consumo"): lambda value: fmt(value, 0)}, na_rep="—")
-    # Posiciones Arrow: el índice oculto ocupa la posición cero.
-    table_widths = [115,82,92,92,70,68,92,120,100,68,78,135,135]
-    visible_widths = table_widths if show_extended_user_columns else table_widths[:10]
-    configs = {i:st.column_config.Column(width=width) for i,width in enumerate(visible_widths,start=1)}
-    configs[1] = st.column_config.Column(width=115,pinned=True,help="Identificador del usuario. Permanece visible al desplazarse horizontalmente.")
-    configs[2] = st.column_config.Column(width=82,pinned=True,help="Número de identificación del suministro. Permanece visible al desplazarse horizontalmente.")
-    configs[3] = st.column_config.NumberColumn(width=92,help="Suma de saldos vencidos de más de 60 días. Cero incluye a quienes no figuran en el listado de deuda.",format="%.2f")
-    configs[5] = st.column_config.NumberColumn(width=70,help="Mediana de los consumos ≥100 del usuario dentro de la ventana seleccionada.",format="%.2f")
-    configs[6] = st.column_config.NumberColumn(width=68,help="Cantidad de registros de consumo en la ventana seleccionada, incluidos los menores a 100.",format="%d")
-    configs[7] = st.column_config.TextColumn(width=92,help="Verde: consumo normal. Amarillo: consumo bajo. Rojo: consumo crítico. Gris: sin dato reciente o sin historial.")
-    table_mode = "extended" if show_extended_user_columns else "compact"
-    event = st.dataframe(styled_listing, hide_index=True, width="stretch", height=460, row_height=26, on_select="rerun", selection_mode="single-row", column_config=configs, key=f"user_table_{table_mode}_" + str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum()))
+
+    selected_cells = event.selection.cells
+    if selected_cells:
+        selected_cell_row, selected_cell_column = selected_cells[0]
+        detail_row = listing.iloc[selected_cell_row]
+        detail_source = {
+            "ID": "Usua_ID", "NIS": "NIS", "Deuda +60": "Deuda >60 días", "Suministro": "Estado del suministro",
+            "Mediana": "Mediana", "Mediciones": "Mediciones de consumo", "Consumo": "Tipo de consumo",
+            "Barrio": "Barrio", "Localidad": "Localidad", "PASE": "Tipo PASE", "Programa": "Programa",
+            "Soluciones": "Soluciones registradas", "Ejecutadas": "Intervenciones ejecutadas",
+        }
+        detail_value = detail_row[detail_source[selected_cell_column]]
+        if selected_cell_column == "Deuda +60":
+            detail_value = fmt(detail_value, 2)
+        elif selected_cell_column == "Mediana":
+            detail_value = fmt(detail_value, 2)
+        elif selected_cell_column == "Mediciones":
+            detail_value = fmt(detail_value, 0)
+        elif selected_cell_column == "Barrio":
+            selected_view_row = view.iloc[selected_cell_row]
+            detail_value = "Sin barrio vinculado" if not selected_view_row.barrio_vinculado else f"{selected_view_row.barrio} · {selected_view_row.localidad} · RENABAP {selected_view_row.renabap}"
+        detail_token = f"{table_data_hash}:{selected_cell_row}:{selected_cell_column}"
+        if st.session_state.get("last_user_table_cell") != detail_token:
+            st.toast(f"{selected_cell_column}: {detail_value}", icon="ℹ️")
+            st.session_state["last_user_table_cell"] = detail_token
+    else:
+        st.session_state["last_user_table_cell"] = None
     listing_export = listing.copy()
     listing_export.insert(2, "Fecha de alta", view.fecha_alta.map(lambda value: value.strftime("%d/%m/%Y") if pd.notna(value) else UNKNOWN))
     listing_export.insert(3, f"Antigüedad al cierre · {label_period(latest)}", view.antiguedad_meses.map(format_tenure))
     st.download_button("Descargar selección · CSV", csv_bytes(listing_export), "edersa_usuarios.csv", "text/csv", key="download_users")
     selected_rows = event.selection.rows
-    default_index = selected_rows[0] if selected_rows and selected_rows[0] < len(view) else 0
+    selected_index = selected_rows[0] if selected_rows else selected_cells[0][0] if selected_cells else 0
+    default_index = selected_index if selected_index < len(view) else 0
     options_ids = view.usuario_id.tolist()
     selected_id = st.selectbox("Ficha de usuario", options_ids, index=default_index, key="selected_user_" + str(default_index), help="La ficha muestra las mediciones de consumo dentro de la ventana seleccionada.")
     row = view.loc[view.usuario_id.eq(selected_id)].iloc[0]

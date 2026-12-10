@@ -14,6 +14,15 @@ def pase_filter_label(value):
     return PASE_FILTER_LABELS.get(value, value)
 
 
+def barrio_renabap_label(value):
+    """Show the barrio name and RENABAP ID while preserving the stored filter value."""
+    parts = str(value).rsplit(" · ", 2)
+    if len(parts) == 3:
+        barrio, _, renabap_id = parts
+        return f"{barrio} (ID: {renabap_id})"
+    return str(value)
+
+
 def filter_household_survey_status(users, choice):
     """Filter users by whether they have a linked residential survey."""
     if choice == "Todos":
