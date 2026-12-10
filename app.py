@@ -29,6 +29,8 @@ h1,h2,h3{letter-spacing:-.035em}
 .eyebrow{font-size:.72rem;font-weight:700;letter-spacing:.16em;color:#1B5798;margin-bottom:.4rem}
 .intro{color:#5B6E80;font-size:1rem;max-width:850px;line-height:1.6}
 .badge{display:inline-block;padding:5px 11px;border-radius:20px;background:#FFF3C7;color:#234B7B;font-size:.75rem;font-weight:600}
+.section-sticky{background:rgba(255,255,255,.96);border-bottom:1px solid #DFE7EF;color:#30598F;font-size:.88rem;font-weight:700;padding:10px 2px;backdrop-filter:blur(8px)}
+[data-testid="stElementContainer"]:has(.section-sticky){position:sticky;top:2.85rem;z-index:999;background:white}
 .signal-card{background:white;border:1px solid #E1E8EF;padding:18px;border-radius:12px;min-height:108px;box-sizing:border-box}
 .signal-label{color:#5B6E80;font-size:.82rem;margin-bottom:12px}
 .signal-value{display:flex;align-items:center;gap:10px;font-size:1.18rem;font-weight:650;line-height:1.25}
@@ -325,11 +327,13 @@ if section == "Barrios":
     render_neighborhoods(dataset, neighborhoods_selected, csv_bytes)
     st.stop()
 
+section_labels = {"General": "General", "Ficha de usuarios": "Ficha de usuario", "Comparar grupos": "Comparar grupos", "Intervenciones": "Intervenciones", "Fuente y metodología": "Fuente y metodología"}
+st.markdown(f'<div class="section-sticky">{html.escape(section_labels[section])}</div>', unsafe_allow_html=True)
 st.markdown('<div class="eyebrow">INFORMACIÓN TERRITORIAL Y CONSUMOS</div>', unsafe_allow_html=True)
-st.title({"General": "Una mirada integrada", "Ficha de usuarios": "Del conjunto a cada usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Fuente y metodología": "Conocer la cobertura"}[section])
+st.title({"General": "Una mirada integrada", "Ficha de usuarios": "Caracterización por usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Fuente y metodología": "Conocer la cobertura"}[section])
 st.markdown('<p class="intro">Explorá los usuarios registrados, su contexto barrial y sus consumos. Los filtros de la izquierda se aplican a todas las vistas.</p>', unsafe_allow_html=True)
 st.markdown(f'<span class="badge">{html.escape(mode)} · {fmt(len(filtered))} usuarios seleccionados</span>', unsafe_allow_html=True)
-st.caption("Unidad de análisis actual: usuario/suministro (Usua_ID). Estas fuentes no permiten confirmar un hogar por registro. PASE es una característica del barrio, no una intervención individual acreditada.")
+st.caption("Usuarios EdERSA con al menos un consumo.")
 
 if section not in ("Fuente y metodología", "Intervenciones") and filtered.empty:
     st.info("No hay usuarios con esta combinación. Modificá los filtros o usá ‘Limpiar filtros’.")
@@ -416,7 +420,7 @@ elif section == "Ficha de usuarios":
     executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
     view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
     view["tipo_consumo"] = view.apply(lambda item:consumption_type(item.mediana_usuario,item.consumo_ultimo,item.cantidad_consumos),axis=1)
-    st.markdown("#### Usuarios de la selección")
+    st.markdown("#### Filtra para seleccionar usuarios.")
     st.caption("Filtrá por la mediana de consumo de cada usuario dentro de la ventana seleccionada. Podés completar uno o ambos límites.")
     median_from_col, median_to_col = st.columns(2)
     median_from = median_from_col.number_input(

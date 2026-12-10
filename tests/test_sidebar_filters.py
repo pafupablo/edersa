@@ -61,5 +61,17 @@ class UserMedianRangeFilterTests(unittest.TestCase):
         self.assertEqual(filter_user_median_range(self.users, None, 500).usuario_id.tolist(), ["bajo", "medio"])
 
 
+class UserDetailTextTests(unittest.TestCase):
+    def test_user_detail_uses_requested_titles_and_sticky_section_label(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"Ficha de usuarios": "Caracterización por usuario"', source)
+        self.assertIn('"Ficha de usuarios": "Ficha de usuario"', source)
+        self.assertIn('class="section-sticky"', source)
+        self.assertIn('st.caption("Usuarios EdERSA con al menos un consumo.")', source)
+        self.assertIn('st.markdown("#### Filtra para seleccionar usuarios.")', source)
+        self.assertNotIn("Del conjunto a cada usuario", source)
+        self.assertNotIn("Unidad de análisis actual", source)
+
+
 if __name__ == "__main__":
     unittest.main()
