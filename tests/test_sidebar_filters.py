@@ -120,6 +120,12 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertNotIn('"Caracterización hogares"', source)
         self.assertNotIn('{"registro_id": "Registro"', source)
 
+    def test_neighborhood_sidebar_shows_selected_and_total_counts(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        self.assertIn("len(neighborhoods_selected)", source)
+        self.assertIn("len(dataset.neighborhoods)", source)
+        self.assertIn('"automatic-sources-v2-all-neighborhoods"', source)
+
 
 if __name__ == "__main__":
     unittest.main()

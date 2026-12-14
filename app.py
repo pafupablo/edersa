@@ -230,7 +230,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "automatic-sources-v1")
+        dataset, fetched_at = cached_load(mode, "automatic-sources-v2-all-neighborhoods")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -315,7 +315,7 @@ with st.sidebar:
         barrio_filter("Localidad", "localidad")
         barrio_filter("Barrio RENABAP", "etiqueta_barrio", format_func=barrio_renabap_label)
         barrio_filter("Tipo PASE", "tipo_pase")
-        st.caption(f"{fmt(len(neighborhoods_selected))} barrios. Se incluyen también los que no tienen usuarios en el padrón.")
+        st.caption(f"{fmt(len(neighborhoods_selected))} de {fmt(len(dataset.neighborhoods))} barrios. Se incluyen también los que no tienen usuarios en el padrón.")
     else:
         multiselect_filter("Departamento", "departamento")
         multiselect_filter("Localidad", "localidad")
