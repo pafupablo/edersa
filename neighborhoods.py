@@ -7,6 +7,7 @@ import streamlit as st
 from model import MIN_CONSUMPTION, label_period
 
 CRITICAL_MEDIAN = 1000
+NEIGHBORHOOD_CHART_VISIBLE_ROWS = 15
 
 
 def neighborhood_indicators(users, consumption, neighborhoods):
@@ -175,6 +176,13 @@ def neighborhood_export_table(ordered, labels):
     return ordered.loc[:, list(labels)].rename(columns=labels).reset_index(drop=True)
 
 
+def neighborhood_chart_dimensions(row_count):
+    """Return full chart height and a viewport capped at 15 visible rows."""
+    full_height = max(560, row_count * 48 + 300)
+    viewport_height = min(full_height, NEIGHBORHOOD_CHART_VISIBLE_ROWS * 48 + 300)
+    return full_height, viewport_height
+
+
 def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     table, detail, reference = neighborhood_indicators(dataset.users,dataset.consumption,selected_neighborhoods)
     st.markdown("""<style>
@@ -229,31 +237,18 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     sort_column = {"Casos a revisar":"posibles_irregulares","Usuarios con deuda":"usuarios_con_deuda","% de usuarios con servicio":"cobertura_servicio_pct","Viviendas sin servicio estimadas":"sin_medidor_estimado","Usuarios registrados":"usuarios_registrados"}[order]
     ascending = direction == "Menor a mayor"
     ordered = table.sort_values([sort_column,"renabap"],ascending=[ascending,True],na_position="last")
-    page_size = 15
-    signature = (sort_column,ascending,tuple(ordered.renabap))
-    if st.session_state.get("barrio_chart_selection") != signature:
-        st.session_state.barrio_chart_selection = signature
-        st.session_state.barrio_chart_page = 0
-    total_pages = max(1,(len(ordered)+page_size-1)//page_size)
-    page = min(st.session_state.get("barrio_chart_page",0),total_pages-1)
-    st.session_state.barrio_chart_page = page
-    def move_page(step):
-        st.session_state.barrio_chart_page = max(0,min(total_pages-1,st.session_state.barrio_chart_page+step))
-    first,previous,status,following,last = st.columns([1,1,2,1,1])
-    first.button("⇤ Primero",key="barrio_chart_first",disabled=page==0,on_click=move_page,args=(-total_pages,),width="stretch")
-    previous.button("← Anterior",key="barrio_chart_previous",disabled=page==0,on_click=move_page,args=(-1,),width="stretch")
-    start = page*page_size
-    stop = min(start+page_size,len(ordered))
-    status.markdown(f"<div style='text-align:center;padding:7px 0;color:#30598F'>Barrios <b>{start+1}–{stop}</b> de <b>{len(ordered)}</b> · Página {page+1}/{total_pages}</div>",unsafe_allow_html=True)
-    following.button("Siguiente →",key="barrio_chart_next",disabled=page==total_pages-1,on_click=move_page,args=(1,),width="stretch")
-    last.button("Último ⇥",key="barrio_chart_last",disabled=page==total_pages-1,on_click=move_page,args=(total_pages,),width="stretch")
-    visible = ordered.iloc[start:stop].iloc[::-1]
+    visible = ordered.iloc[::-1]
     if visible.empty:
         st.info("No hay barrios para comparar.")
     else:
         fig = neighborhood_comparison_chart(visible)
-        plot(fig,NEIGHBORHOOD_CHART_KEY,max(560,len(visible)*48+300),on_select=select_neighborhood_from_chart,selection_mode="points")
-        st.caption("Recorré todos los barrios con las flechas, de a 15 y en el mismo orden en los tres paneles. Cada usuario aparece una sola vez dentro del panel de consumo y una sola vez dentro del panel financiero. En rojo se muestran los usuarios con mediana histórica mayor a 1.000, calculada sobre sus consumos ≥100. ‘Sin registros de consumo’ significa que existe en el padrón pero no tiene consumo en todo el historial.")
+        chart_height, viewport_height = neighborhood_chart_dimensions(len(visible))
+        if len(visible) > NEIGHBORHOOD_CHART_VISIBLE_ROWS:
+            with st.container(height=viewport_height,border=False):
+                plot(fig,NEIGHBORHOOD_CHART_KEY,chart_height,on_select=select_neighborhood_from_chart,selection_mode="points")
+        else:
+            plot(fig,NEIGHBORHOOD_CHART_KEY,chart_height,on_select=select_neighborhood_from_chart,selection_mode="points")
+        st.caption(f"El gráfico incluye los {fmt(len(visible))} barrios de la selección. Cuando hay más de 15, recorré las filas con la barra vertical. Cada usuario aparece una sola vez dentro del panel de consumo y una sola vez dentro del panel financiero. En rojo se muestran los usuarios con mediana histórica mayor a 1.000, calculada sobre sus consumos ≥100. ‘Sin registros de consumo’ significa que existe en el padrón pero no tiene consumo en todo el historial.")
     st.caption("Familias estimadas: se usa ‘Viviendas Estimadas’ como aproximación, con un usuario por vivienda. Sin servicio estimado = máximo(viviendas estimadas − usuarios registrados, 0). Si el padrón supera la estimación, la cobertura se muestra en 100% y se conserva la cantidad real de usuarios. Sin estimación válida no se dibuja la barra de acceso. No es una verificación territorial del servicio.")
 
     st.markdown("### Ficha del barrio")
@@ -296,8 +291,8 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     labels = {"renabap":"RENABAP","barrio":"Barrio","localidad":"Localidad","tipo_pase":"Tipo PASE","periodo_consumido":"Período consumido de referencia","viviendas_estimadas":"Viviendas estimadas · fuente","usuarios_registrados":"Usuarios registrados","usuarios_con_deuda":"Usuarios con deuda","usuarios_sin_deuda":"Sin deuda · usuarios","incidencia_deuda_pct":"Deuda · % de usuarios registrados","deuda_media_60_mas":"Media de importe vencido +60 días","deudas_incobrables":"Incobrable +270 · usuarios","deudas_vencidas":"Deuda vencida · usuarios","deudas_recientes":"Deuda reciente · usuarios","deudores_conectados":"Conectados con deuda","deudores_otro_suministro":"Otro estado con deuda","consumidores_con_registro":"Usuarios con registro · último período","usuarios_estadistica":"Usuarios con consumo ≥100 · último período","mediana_consumo":"Mediana de consumo · ≥100","usuarios_criticos":"Usuarios críticos · mediana histórica >1.000","bajo_persistente":"Consumo <100 persistente · usuarios","sin_historial":"Sin registros en todo el historial · usuarios","posibles_irregulares":"Casos a revisar · usuarios","incidencia_pct":"Incidencia · % de usuarios registrados","sin_medidor_estimado":"Sin medidor · brecha estimada","brecha_sin_medidor_pct":"Brecha · % de viviendas estimadas","cobertura_servicio_pct":"Servicio registrado · % de viviendas estimadas","sin_dato_ultimo_con_historia":"Sin dato último período · con historial","usuarios_sobre_estimacion":"Usuarios por encima de viviendas estimadas"}
     export = neighborhood_export_table(ordered,labels)
     st.markdown("### Tabla completa de barrios")
-    st.caption(f"Se muestran los {fmt(len(export))} barrios de la selección, no solo los 15 de la página actual del gráfico. La descarga contiene estas mismas {fmt(len(export))} filas.")
-    table_height = 38 + 35 * (len(export) + 1)
+    st.caption(f"Se muestran los {fmt(len(export))} barrios de la selección. La descarga contiene estas mismas {fmt(len(export))} filas.")
+    table_height = min(38 + 35 * (len(export) + 1), 600)
     st.dataframe(export,hide_index=True,width="stretch",height=table_height,column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Servicio registrado · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Media de importe vencido +60 días":st.column_config.NumberColumn(format="%.2f")})
     st.download_button("Descargar indicadores por barrio · CSV",csv_bytes(export),"edersa_indicadores_barrios.csv","text/csv")
     cases = scoped.loc[scoped.posible_irregularidad].copy()

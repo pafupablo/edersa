@@ -1,10 +1,13 @@
 import json
+from io import BytesIO
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from automatic_data_access import _sheet_csv
+from openpyxl import Workbook
+
+from automatic_data_access import _sheet_csv, _sheet_xlsx
 from data_access import load_local
 from model import build_dataset
 
@@ -46,6 +49,35 @@ class PublishedPrivacyTests(unittest.TestCase):
 
         self.assertEqual(rows[0], ["Usua_ID", "Alta"])
         self.assertIn("headers=1", mocked.call_args.args[0].full_url)
+
+    def test_google_xlsx_reader_keeps_filtered_or_hidden_neighborhood_rows(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Listado barrios"
+        sheet.append(["nota"])
+        sheet.append(["id renabap", "nombre del barrio"])
+        for number in range(1, 202):
+            sheet.append([number, f"Barrio {number}"])
+        for row_number in range(4, 203):
+            sheet.row_dimensions[row_number].hidden = True
+        payload = BytesIO()
+        workbook.save(payload)
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def read(self):
+                return payload.getvalue()
+
+        with patch("automatic_data_access.urlopen", return_value=FakeResponse()):
+            rows = _sheet_xlsx("sheet-id", "Listado barrios", "A2:B")
+
+        self.assertEqual(rows[0], ["id renabap", "nombre del barrio"])
+        self.assertEqual(len(rows) - 1, 201)
 
     def test_derived_links_have_only_non_document_fields(self):
         payload = json.loads((ROOT / "survey_links.json").read_text(encoding="utf-8"))

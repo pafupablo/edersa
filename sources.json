@@ -58,7 +58,8 @@
     "title": "Barrios",
     "id": "1cPeG5cVJsd1DLEZ2BQ2UnnQSLalRcL6EMcyKwyV985Q",
     "worksheet": "Listado barrios",
-    "range": "A2:I"
+    "range": "A2:I",
+    "read_mode": "xlsx"
   },
   "intervenciones": {
     "title": "Soluciones territoriales",

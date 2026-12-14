@@ -1,10 +1,14 @@
 """Lectura automática de fuentes públicas y salidas depuradas."""
 import csv
-from io import StringIO
+from io import BytesIO, StringIO
 import json
+import re
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
+
+from openpyxl import load_workbook
+from openpyxl.utils.cell import column_index_from_string
 
 from data_access import ROOT, SOURCES
 
@@ -33,6 +37,38 @@ def _sheet_csv(spreadsheet_id, worksheet, cell_range=None, timeout=120):
     return [row + [""] * (width - len(row)) for row in rows]
 
 
+def _sheet_xlsx(spreadsheet_id, worksheet, cell_range=None, timeout=120):
+    """Read every worksheet row, including rows hidden by a Google Sheets filter."""
+    url = f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/export?format=xlsx"
+    request = Request(url, headers={"User-Agent": "EdERSA-Streamlit/1.0"})
+    with urlopen(request, timeout=timeout) as response:
+        content = response.read()
+    workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
+    if worksheet not in workbook.sheetnames:
+        raise RuntimeError(f"No existe la pestaña {worksheet}.")
+    sheet = workbook[worksheet]
+    if sheet.max_row is None or sheet.max_column is None:
+        sheet.calculate_dimension(force=True)
+    min_col, min_row, max_col, max_row = 1, 1, sheet.max_column, sheet.max_row
+    if cell_range:
+        match = re.fullmatch(r"([A-Za-z]+)(\d*):([A-Za-z]+)(\d*)", cell_range.strip())
+        if not match:
+            raise RuntimeError(f"Rango no compatible para {worksheet}: {cell_range}.")
+        min_col = column_index_from_string(match.group(1))
+        min_row = int(match.group(2) or 1)
+        max_col = column_index_from_string(match.group(3))
+        max_row = int(match.group(4) or sheet.max_row)
+    rows = [
+        ["" if value is None else value for value in row]
+        for row in sheet.iter_rows(min_row=min_row, max_row=max_row, min_col=min_col, max_col=max_col, values_only=True)
+        if any(value not in (None, "") for value in row)
+    ]
+    workbook.close()
+    if not rows:
+        raise RuntimeError(f"La pestaña {worksheet} está vacía.")
+    return rows
+
+
 def _snapshot_source(key):
     snapshot_zip = ROOT / "trial_snapshot.zip"
     if not snapshot_zip.exists():
@@ -55,6 +91,8 @@ def load_automatic():
             raw[key] = _snapshot_source(key)
         elif output_tab:
             raw[key] = _sheet_csv(output_id, output_tab)
+        elif source.get("read_mode") == "xlsx":
+            raw[key] = _sheet_xlsx(source["id"], source["worksheet"], source.get("range"))
         else:
             raw[key] = _sheet_csv(source["id"], source["worksheet"], source.get("range"))
     raw["survey_links"] = _sheet_csv(output_id, output_tabs.get("survey_links", "survey_links"))
