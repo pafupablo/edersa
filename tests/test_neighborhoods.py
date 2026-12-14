@@ -116,12 +116,12 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         self.assertEqual(len(exported), 20)
         self.assertEqual(exported.RENABAP.tolist(), ordered.renabap.tolist())
 
-    def test_chart_keeps_all_rows_inside_a_fifteen_row_viewport(self):
-        full_height, viewport_height = neighborhood_chart_dimensions(20)
+    def test_chart_keeps_all_rows_inside_a_thirty_row_viewport(self):
+        full_height, viewport_height = neighborhood_chart_dimensions(40)
         short_height, short_viewport = neighborhood_chart_dimensions(10)
 
         self.assertGreater(full_height, viewport_height)
-        self.assertEqual(viewport_height, 1020)
+        self.assertEqual(viewport_height, 1740)
         self.assertEqual(short_height, short_viewport)
 
 

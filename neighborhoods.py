@@ -7,7 +7,7 @@ import streamlit as st
 from model import MIN_CONSUMPTION, label_period
 
 CRITICAL_MEDIAN = 1000
-NEIGHBORHOOD_CHART_VISIBLE_ROWS = 15
+NEIGHBORHOOD_CHART_VISIBLE_ROWS = 30
 
 
 def neighborhood_indicators(users, consumption, neighborhoods):
@@ -177,7 +177,7 @@ def neighborhood_export_table(ordered, labels):
 
 
 def neighborhood_chart_dimensions(row_count):
-    """Return full chart height and a viewport capped at 15 visible rows."""
+    """Return full chart height and a viewport capped at 30 visible rows."""
     full_height = max(560, row_count * 48 + 300)
     viewport_height = min(full_height, NEIGHBORHOOD_CHART_VISIBLE_ROWS * 48 + 300)
     return full_height, viewport_height
@@ -248,7 +248,7 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
                 plot(fig,NEIGHBORHOOD_CHART_KEY,chart_height,on_select=select_neighborhood_from_chart,selection_mode="points")
         else:
             plot(fig,NEIGHBORHOOD_CHART_KEY,chart_height,on_select=select_neighborhood_from_chart,selection_mode="points")
-        st.caption(f"El gráfico incluye los {fmt(len(visible))} barrios de la selección. Cuando hay más de 15, recorré las filas con la barra vertical. Cada usuario aparece una sola vez dentro del panel de consumo y una sola vez dentro del panel financiero. En rojo se muestran los usuarios con mediana histórica mayor a 1.000, calculada sobre sus consumos ≥100. ‘Sin registros de consumo’ significa que existe en el padrón pero no tiene consumo en todo el historial.")
+        st.caption(f"El gráfico incluye los {fmt(len(visible))} barrios de la selección. Cuando hay más de 30, recorré las filas con la barra vertical. Cada usuario aparece una sola vez dentro del panel de consumo y una sola vez dentro del panel financiero. En rojo se muestran los usuarios con mediana histórica mayor a 1.000, calculada sobre sus consumos ≥100. ‘Sin registros de consumo’ significa que existe en el padrón pero no tiene consumo en todo el historial.")
     st.caption("Familias estimadas: se usa ‘Viviendas Estimadas’ como aproximación, con un usuario por vivienda. Sin servicio estimado = máximo(viviendas estimadas − usuarios registrados, 0). Si el padrón supera la estimación, la cobertura se muestra en 100% y se conserva la cantidad real de usuarios. Sin estimación válida no se dibuja la barra de acceso. No es una verificación territorial del servicio.")
 
     st.markdown("### Ficha del barrio")
