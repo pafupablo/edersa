@@ -170,6 +170,11 @@ def neighborhood_comparison_chart(visible):
     return fig
 
 
+def neighborhood_export_table(ordered, labels):
+    """Build the complete barrio table, without applying the chart page slice."""
+    return ordered.loc[:, list(labels)].rename(columns=labels).reset_index(drop=True)
+
+
 def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     table, detail, reference = neighborhood_indicators(dataset.users,dataset.consumption,selected_neighborhoods)
     st.markdown("""<style>
@@ -289,9 +294,11 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
         d.metric("Incobrable +270",fmt(row.deudas_incobrables),help="Usuarios con saldo positivo en el tramo de más de 270 días.")
 
     labels = {"renabap":"RENABAP","barrio":"Barrio","localidad":"Localidad","tipo_pase":"Tipo PASE","periodo_consumido":"Período consumido de referencia","viviendas_estimadas":"Viviendas estimadas · fuente","usuarios_registrados":"Usuarios registrados","usuarios_con_deuda":"Usuarios con deuda","usuarios_sin_deuda":"Sin deuda · usuarios","incidencia_deuda_pct":"Deuda · % de usuarios registrados","deuda_media_60_mas":"Media de importe vencido +60 días","deudas_incobrables":"Incobrable +270 · usuarios","deudas_vencidas":"Deuda vencida · usuarios","deudas_recientes":"Deuda reciente · usuarios","deudores_conectados":"Conectados con deuda","deudores_otro_suministro":"Otro estado con deuda","consumidores_con_registro":"Usuarios con registro · último período","usuarios_estadistica":"Usuarios con consumo ≥100 · último período","mediana_consumo":"Mediana de consumo · ≥100","usuarios_criticos":"Usuarios críticos · mediana histórica >1.000","bajo_persistente":"Consumo <100 persistente · usuarios","sin_historial":"Sin registros en todo el historial · usuarios","posibles_irregulares":"Casos a revisar · usuarios","incidencia_pct":"Incidencia · % de usuarios registrados","sin_medidor_estimado":"Sin medidor · brecha estimada","brecha_sin_medidor_pct":"Brecha · % de viviendas estimadas","cobertura_servicio_pct":"Servicio registrado · % de viviendas estimadas","sin_dato_ultimo_con_historia":"Sin dato último período · con historial","usuarios_sobre_estimacion":"Usuarios por encima de viviendas estimadas"}
-    export = table[list(labels)].rename(columns=labels)
-    st.markdown("### Todos los barrios de la selección")
-    st.dataframe(export,hide_index=True,width="stretch",column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Servicio registrado · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Media de importe vencido +60 días":st.column_config.NumberColumn(format="%.2f")})
+    export = neighborhood_export_table(ordered,labels)
+    st.markdown("### Tabla completa de barrios")
+    st.caption(f"Se muestran los {fmt(len(export))} barrios de la selección, no solo los 15 de la página actual del gráfico. La descarga contiene estas mismas {fmt(len(export))} filas.")
+    table_height = 38 + 35 * (len(export) + 1)
+    st.dataframe(export,hide_index=True,width="stretch",height=table_height,column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Servicio registrado · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Media de importe vencido +60 días":st.column_config.NumberColumn(format="%.2f")})
     st.download_button("Descargar indicadores por barrio · CSV",csv_bytes(export),"edersa_indicadores_barrios.csv","text/csv")
     cases = scoped.loc[scoped.posible_irregularidad].copy()
     with st.expander("Ver usuarios que cumplen el criterio de revisión"):

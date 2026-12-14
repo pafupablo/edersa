@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from neighborhoods import neighborhood_comparison_chart, neighborhood_indicators, selected_neighborhood_from_event
+from neighborhoods import neighborhood_comparison_chart, neighborhood_export_table, neighborhood_indicators, selected_neighborhood_from_event
 
 
 def sample_neighborhood_data():
@@ -105,6 +105,16 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         event = {"selection": {"points": [{"customdata": ["R1", 1, 5]}]}}
         self.assertEqual(selected_neighborhood_from_event(event), "R1")
         self.assertIsNone(selected_neighborhood_from_event({"selection": {"points": []}}))
+
+    def test_export_table_keeps_every_row_beyond_the_chart_page(self):
+        ordered = pd.DataFrame(
+            {"renabap": [f"R{number:02d}" for number in range(20)], "barrio": [f"Barrio {number}" for number in range(20)]}
+        )
+
+        exported = neighborhood_export_table(ordered, {"renabap": "RENABAP", "barrio": "Barrio"})
+
+        self.assertEqual(len(exported), 20)
+        self.assertEqual(exported.RENABAP.tolist(), ordered.renabap.tolist())
 
 
 if __name__ == "__main__":
