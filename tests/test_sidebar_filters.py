@@ -100,6 +100,13 @@ class ComparisonGroupTests(unittest.TestCase):
         self.assertIn('comparison_users["consumo_estadistico_grupo"]', source)
 
 
+class GeneralKpiTests(unittest.TestCase):
+    def test_general_shows_latest_mean_and_median_consumption(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"Consumo mediano · último período", fmt(latest_c.consumo.median(), 2)', source)
+        self.assertIn('"Consumo medio · último período", fmt(latest_c.consumo.mean(), 2)', source)
+
+
 class UserMedianRangeFilterTests(unittest.TestCase):
     def setUp(self):
         self.users = pd.DataFrame({"usuario_id": ["bajo", "medio", "alto", "sin-mediana"], "mediana_usuario": [100, 500, 900, None]})

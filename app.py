@@ -418,11 +418,12 @@ def average_consumption_bands(selected_consumption):
 
 if section == "General":
     st.write("")
-    a, b, d, e = st.columns(4)
+    a, b, d, e, f = st.columns(5)
     a.metric("Usuarios seleccionados", fmt(len(filtered)))
     b.metric("Barrios vinculados", fmt(filtered.loc[filtered.barrio_vinculado, "renabap"].nunique()))
     d.metric("Usuarios con consumo ≥100", fmt(latest_c.usuario_id.nunique()), help=f"Período consumido: {label_period(latest)}.")
     e.metric("Consumo mediano · último período", fmt(latest_c.consumo.median(), 2), help="Mediana entre usuarios con consumo ≥100; se excluyen faltantes y valores menores a 100.")
+    f.metric("Consumo medio · último período", fmt(latest_c.consumo.mean(), 2), help="Media entre usuarios con consumo ≥100; se excluyen faltantes y valores menores a 100.")
     st.caption(f"Período consumido: {label_period(latest)} · Cobertura estadística: {fmt(100 * latest_c.usuario_id.nunique() / len(filtered), 2)}% · Mediciones de consumo menores a 100 excluidas: {fmt(latest_raw.consumo.lt(100).sum())}.")
     st.caption(f"En la selección: {fmt(filtered.intervenciones_registros.gt(0).sum())} usuarios con registros de soluciones vinculados y {fmt(filtered.intervenciones_ejecutadas.gt(0).sum())} con ejecución marcada ‘sí’ en alguna fecha. Sin registro no equivale a ausencia de intervención.")
     st.markdown("#### Evolución del consumo · mediana y media")
