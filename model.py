@@ -439,6 +439,31 @@ def consumption_summary(consumption, ids, periods):
     return selected, summary
 
 
+def user_average_consumption_bands(consumption, ids, periods):
+    """Count users by their mean eligible consumption in the selected window."""
+    eligible = consumption.loc[
+        consumption.usuario_id.isin(ids)
+        & consumption.periodo.isin(periods)
+        & consumption.consumo.ge(MIN_CONSUMPTION),
+        ["usuario_id", "consumo"],
+    ].dropna(subset=["usuario_id", "consumo"])
+    if eligible.empty:
+        return pd.DataFrame(columns=["rango", "usuarios"])
+
+    user_means = eligible.groupby("usuario_id").consumo.mean()
+    labels = ["100–399", "400–799", "800–1.199", "1.200–1.599", "1.600–1.999", "2.000 o más"]
+    bands = pd.cut(
+        user_means,
+        bins=[MIN_CONSUMPTION, 400, 800, 1200, 1600, 2000, float("inf")],
+        labels=labels,
+        right=False,
+    )
+    result = bands.value_counts(sort=False).rename_axis("rango").reset_index(name="usuarios")
+    result = result.loc[result.usuarios.gt(0)].copy()
+    result["rango"] = result.rango.map(str)
+    return result.reset_index(drop=True)
+
+
 def evolution_statistics(consumption, users, periods):
     """Consumo y cantidades con denominadores explícitos para pantalla y CSV."""
     selected, summary = consumption_summary(consumption, users.usuario_id, periods)

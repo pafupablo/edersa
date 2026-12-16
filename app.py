@@ -9,7 +9,7 @@ import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
 from automatic_data_access import automatic_available, load_automatic
-from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_average_consumption_bands, user_tenure_snapshot
 from sidebar_filters import barrio_renabap_label, filter_household_survey_status, filter_user_median_range, pase_filter_label
 from user_table import debt_in_thousands, short_barrio, short_consumption, short_pase, short_solutions, short_supply
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
@@ -419,6 +419,28 @@ if section == "General":
     evolution_columns = {"periodo":"Período consumido", "mediana":"Consumo · mediana", "promedio":"Consumo · media", "p25":"Consumo · P25", "p75":"Consumo · P75", "total":"Consumo · total de valores ≥100", "usuarios_padron":"Usuarios · padrón seleccionado", "usuarios_observados":"Usuarios · con registro en período", "usuarios":"Usuarios · incluidos (consumo ≥100)", "menores_100":"Usuarios · excluidos por consumo <100", "sin_registro_periodo":"Usuarios · sin registro en período", "cobertura":"Usuarios · cobertura estadística %", "variacion_mediana_pct":"Consumo · variación de mediana %"}
     evolution_export = summary.assign(periodo=summary.periodo.map(label_period))[list(evolution_columns)].rename(columns=evolution_columns)
     st.download_button("Descargar evolución de consumo y usuarios · CSV",csv_bytes(evolution_export),"edersa_evolucion_consumo_usuarios.csv","text/csv")
+    st.markdown("#### Usuarios por media de consumo")
+    average_bands = user_average_consumption_bands(c, filtered.usuario_id, periods)
+    if average_bands.empty:
+        st.info("No hay consumos ≥100 para calcular la media por usuario en la ventana seleccionada.")
+    else:
+        average_pie = px.pie(
+            average_bands,
+            names="rango",
+            values="usuarios",
+            color="rango",
+            color_discrete_sequence=COLORS,
+            category_orders={"rango": average_bands.rango.tolist()},
+        )
+        average_pie.update_traces(
+            textposition="inside",
+            textinfo="label+percent",
+            hovertemplate="Media de consumo: %{label}<br>Usuarios: %{value:,.0f}<br>Participación: %{percent}<extra></extra>",
+            marker=dict(line=dict(color="white", width=2)),
+        )
+        average_pie.update_layout(showlegend=True)
+        chart(average_pie, "average_consumption_bands", height=430, top_margin=35)
+        st.caption(f"Cada usuario se cuenta una vez según la media de sus consumos ≥100 dentro de la ventana seleccionada. Base del gráfico: {fmt(average_bands.usuarios.sum())} usuarios. Los consumos menores a 100 no participan del cálculo.")
     left, right = st.columns(2)
     with left:
         distribution(filtered, "localidad", "Distribución por localidad", "locality", 10)

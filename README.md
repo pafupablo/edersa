@@ -100,6 +100,8 @@ Claves maestras vacías o repetidas detienen la consulta. Mediciones de consumo 
 
 Todas las estadísticas de consumo usan únicamente mediciones de consumo **mayores o iguales a 100**, incluidos medias, medianas, percentiles, desvíos, totales y cantidad de usuarios con medición de consumo apta para estadísticas. El corte es por medición de consumo: un usuario puede participar en un período y quedar excluido en otro. Los usuarios siguen en el padrón y los valores menores a 100 se conservan en la ficha, identificados como excluidos de estadísticas.
 
+En General, la torta de media de consumo cuenta una vez a cada usuario con al menos una medición apta dentro de la ventana seleccionada. La media individual se clasifica en tramos de 400 hasta 2.000 y un tramo final de 2.000 o más; las mediciones menores a 100 se excluyen antes de calcularla.
+
 La mediana es la medida principal. La evolución separa **consumo** (mediana azul, media amarilla y banda P25–P75) de **cantidad de usuarios** (barras en un panel inferior con su propio eje). El cursor informa variación porcentual de la mediana y cobertura de usuarios; ya no incluye desvío estándar. La descarga CSV distingue explícitamente columnas de consumo y de usuarios e incluye los faltantes y valores menores a 100 excluidos. La composición observada puede cambiar entre períodos. Un período sin dato aparece como un hueco.
 
 ## Barrios: cobertura e incidencia
