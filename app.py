@@ -9,7 +9,7 @@ import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
 from automatic_data_access import automatic_available, load_automatic
-from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_average_consumption_bands, user_tenure_snapshot
+from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import barrio_renabap_label, filter_household_survey_status, filter_user_median_range, pase_filter_label
 from user_table import debt_in_thousands, short_barrio, short_consumption, short_pase, short_solutions, short_supply
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
@@ -398,6 +398,24 @@ def distribution(df, column, title, key, top=12):
         st.caption(f"Se muestran las {top} categorías con más usuarios de {len(table)}.")
 
 
+def average_consumption_bands(selected_consumption):
+    """Count each user once by mean consumption, using only eligible rows."""
+    if selected_consumption.empty:
+        return pd.DataFrame(columns=["rango", "usuarios"])
+    user_means = selected_consumption.groupby("usuario_id").consumo.mean()
+    labels = ["100–399", "400–799", "800–1.199", "1.200–1.599", "1.600–1.999", "2.000 o más"]
+    bands = pd.cut(
+        user_means,
+        bins=[100, 400, 800, 1200, 1600, 2000, float("inf")],
+        labels=labels,
+        right=False,
+    )
+    result = bands.value_counts(sort=False).rename_axis("rango").reset_index(name="usuarios")
+    result = result.loc[result.usuarios.gt(0)].copy()
+    result["rango"] = result.rango.map(str)
+    return result.reset_index(drop=True)
+
+
 if section == "General":
     st.write("")
     a, b, d, e = st.columns(4)
@@ -420,7 +438,7 @@ if section == "General":
     evolution_export = summary.assign(periodo=summary.periodo.map(label_period))[list(evolution_columns)].rename(columns=evolution_columns)
     st.download_button("Descargar evolución de consumo y usuarios · CSV",csv_bytes(evolution_export),"edersa_evolucion_consumo_usuarios.csv","text/csv")
     st.markdown("#### Usuarios por media de consumo")
-    average_bands = user_average_consumption_bands(c, filtered.usuario_id, periods)
+    average_bands = average_consumption_bands(selected_c)
     if average_bands.empty:
         st.info("No hay consumos ≥100 para calcular la media por usuario en la ventana seleccionada.")
     else:
