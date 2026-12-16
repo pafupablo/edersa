@@ -724,17 +724,34 @@ elif section == "Ficha de usuarios":
         st.caption(f"{len(household_surveys)} encuestas asociadas por NIS o DNI. Se muestra la más reciente; el suministro puede corresponder a más de una vivienda.")
 
 elif section == "Comparar grupos":
-    group_options = {"Tipo PASE del barrio": "tipo_pase", "PASE del barrio": "pase_barrio", "Ejecución de intervenciones · cualquier fecha": "intervencion_grupo", "Programa · 300 / No 300": "programa_grupo", "Registro de gas": "gas", "Localidad": "localidad", "Barrio": "barrio_etiqueta", "Categoría · código": "categoria"}
+    comparison_users = filtered.copy()
+    comparison_users["encuesta_vinculada_grupo"] = comparison_users.encuestas_vinculadas.fillna(0).gt(0).map({True: "Sí", False: "No"})
+    comparison_users["consumo_estadistico_grupo"] = comparison_users.tiene_consumo_estadistico.fillna(False).map({True: "Sí", False: "No"})
+    group_options = {
+        "Departamento": "departamento",
+        "Localidad": "localidad",
+        "Barrio RENABAP": "barrio_etiqueta",
+        "Tipo PASE del barrio": "tipo_pase",
+        "PASE del barrio": "pase_barrio",
+        "Estado del suministro": "estado_suministro",
+        "Estado financiero": "estado_deuda",
+        "Encuesta de hogar vinculada": "encuesta_vinculada_grupo",
+        "Programa · 300 / No 300": "programa_grupo",
+        "Ejecución de intervenciones · cualquier fecha": "intervencion_grupo",
+        "Registro de gas": "gas",
+        "Con consumo ≥100 en algún período": "consumo_estadistico_grupo",
+        "Categoría · código": "categoria",
+    }
     chosen = st.selectbox("Comparar por", list(group_options), key="compare_groupby")
     group = group_options[chosen]
-    available_groups = filtered.groupby(group).size().sort_values(ascending=False).index.tolist()
+    available_groups = comparison_users.groupby(group).size().sort_values(ascending=False).index.tolist()
     available_groups = sorted(available_groups, key=lambda name: name == UNKNOWN)
     selection_key = f"compare_selection_{group}"
     if selection_key in st.session_state:
         st.session_state[selection_key] = [v for v in st.session_state[selection_key] if v in available_groups]
     selected_groups = st.multiselect("Grupos a contrastar", available_groups, default=available_groups[:6], max_selections=12, key=selection_key)
     st.caption("Podés contrastar hasta 12 grupos. Si hay muchos, se proponen inicialmente los seis con más usuarios.")
-    compare_users = filtered.loc[filtered[group].isin(selected_groups)]
+    compare_users = comparison_users.loc[comparison_users[group].isin(selected_groups)]
     if not selected_groups or not periods:
         st.info("Seleccioná al menos un grupo y un período para comparar sus consumos.")
     else:

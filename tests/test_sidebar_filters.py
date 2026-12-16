@@ -79,6 +79,27 @@ class SidebarFilterIconTests(unittest.TestCase):
         self.assertIn('st.text_input(filter_label("Buscar Usua_ID o NIS")', source)
 
 
+class ComparisonGroupTests(unittest.TestCase):
+    def test_all_user_filter_dimensions_are_available_for_comparison(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        for label, column in {
+            "Departamento": "departamento",
+            "Localidad": "localidad",
+            "Barrio RENABAP": "barrio_etiqueta",
+            "Tipo PASE del barrio": "tipo_pase",
+            "Estado del suministro": "estado_suministro",
+            "Estado financiero": "estado_deuda",
+            "Encuesta de hogar vinculada": "encuesta_vinculada_grupo",
+            "Programa · 300 / No 300": "programa_grupo",
+            "Ejecución de intervenciones · cualquier fecha": "intervencion_grupo",
+            "Registro de gas": "gas",
+            "Con consumo ≥100 en algún período": "consumo_estadistico_grupo",
+        }.items():
+            self.assertIn(f'"{label}": "{column}"', source)
+        self.assertIn('comparison_users["encuesta_vinculada_grupo"]', source)
+        self.assertIn('comparison_users["consumo_estadistico_grupo"]', source)
+
+
 class UserMedianRangeFilterTests(unittest.TestCase):
     def setUp(self):
         self.users = pd.DataFrame({"usuario_id": ["bajo", "medio", "alto", "sin-mediana"], "mediana_usuario": [100, 500, 900, None]})
