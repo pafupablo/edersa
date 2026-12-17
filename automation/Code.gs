@@ -52,10 +52,10 @@ function refreshAutomation() {
     writeTab(output, 'deuda', selectColumns(readSource(CONFIG.debt), DEBT_FIELDS));
     const receipts = readSourceOptional(CONFIG.receipts);
     if (receipts.length) writeTab(output, 'deuda_comprobantes', selectColumns(receipts, ['Id usuario','Comp deuda']));
-    writeTab(output, 'encuestas', selectColumns(surveys, SURVEY_SAFE_FIELDS));
+    writeTab(output, 'encuestas', buildSurveyOutput(surveys));
     writeTab(output, 'personas', selectColumns(people, PEOPLE_SAFE_FIELDS));
     writeTab(output, 'survey_links', links);
-    writeTab(output, 'actualizacion', [['clave','valor'],['actualizado_utc', new Date().toISOString()],['frecuencia','Cada hora'],['privacidad','La salida no contiene DNI, nombres, teléfonos ni correos']]);
+    writeTab(output, 'actualizacion', [['clave','valor'],['actualizado_utc', new Date().toISOString()],['frecuencia','Cada hora'],['privacidad','La salida no contiene DNI, nombres, teléfonos, correos ni montos de ingresos o gastos']]);
   } finally {
     lock.releaseLock();
   }
@@ -86,6 +86,44 @@ function selectColumns(table, fields, aliases) {
     .find(position => position !== undefined);
   const selected = fields.map(sourcePosition);
   return [fields].concat(table.slice(1).map(row => selected.map(position => position === undefined ? '' : row[position])));
+}
+
+function buildSurveyOutput(table) {
+  const safe = selectColumns(table, SURVEY_SAFE_FIELDS);
+  const rows = rowsAsObjects(table);
+  safe[0].push('ingreso_riesgo', 'ingreso_metodo');
+  rows.forEach((row, index) => {
+    const result = incomeRisk(row);
+    safe[index + 1].push(result[0], result[1]);
+  });
+  return safe;
+}
+
+function incomeRisk(row) {
+  const adults = numericValue(row['personas_mayores_edad_cantidad']);
+  const surveyedAdults = numericValue(row['personas_mayores_cantidad']);
+  const income = numericValue(row['suma_ingresos_vivienda_calculo']);
+  const expenses = numericValue(row['suma_gastos_vivienda_calculo']);
+  if (adults !== null && adults > 0 && surveyedAdults !== null && surveyedAdults >= adults && income !== null && income > 0 && expenses !== null && expenses > 0) {
+    if (income > expenses * 1.10) return ['Bajo', 'Calculado'];
+    if (income < expenses * 0.90) return ['Alto', 'Calculado'];
+    return ['Medio', 'Calculado'];
+  }
+  const declared = normalize(row['ahorro_familiar_hay']);
+  if (declared.includes('no llego')) return ['Alto', 'Declarado'];
+  if (declared.includes('no puedo ahorrar')) return ['Medio', 'Declarado'];
+  if (declared.includes('puedo ahorrar')) return ['Bajo', 'Declarado'];
+  return ['', ''];
+}
+
+function numericValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  let raw = text(value).replace(/\s/g, '').replace(/\$/g, '');
+  if (!raw) return null;
+  if (raw.includes(',') && raw.includes('.')) raw = raw.lastIndexOf(',') > raw.lastIndexOf('.') ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/,/g, '');
+  else if (raw.includes(',')) raw = raw.replace(',', '.');
+  const number = Number(raw);
+  return Number.isFinite(number) ? number : null;
 }
 
 function writeTab(book, name, values) {

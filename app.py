@@ -14,6 +14,7 @@ from sidebar_filters import barrio_renabap_label, filter_household_survey_status
 from user_table import debt_in_thousands, short_barrio, short_consumption, short_pase, short_solutions, short_supply
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
 from characterization import render_characterization, render_linked_household
+from households import render_household_sheet
 from neighborhoods import render_neighborhoods
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
@@ -253,9 +254,9 @@ all_periods = [pd.Timestamp(p) for p in all_periods]
 
 with st.sidebar:
     st.divider()
-    section = st.radio("Navegación", ["General", "Ficha de usuarios", "Barrios", "Comparar grupos", "Intervenciones", "Encuestas hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
+    section = st.radio("Navegación", ["General", "Ficha de usuarios", "Ficha hogares", "Barrios", "Comparar grupos", "Intervenciones", "Encuestas hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
     st.divider()
-    st.markdown("#### Selección de encuestas" if section == "Encuestas hogares" else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
+    st.markdown("#### Selección de encuestas" if section in ("Ficha hogares", "Encuestas hogares") else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
     if st.button("Limpiar filtros", width="stretch"):
         for key in list(st.session_state):
             if key.startswith(("filter_", "survey_filter_", "barrio_filter_", "user_median_")) or key == "barrio_detail":
@@ -276,7 +277,7 @@ with st.sidebar:
         if selected:
             filtered = filtered.loc[filtered[column].isin(selected)]
 
-    if section == "Encuestas hogares":
+    if section in ("Ficha hogares", "Encuestas hogares"):
         survey_selected = dataset.surveys.records.copy()
         def survey_filter(label, column):
             global survey_selected
@@ -348,6 +349,10 @@ source_controls(options, mode)
 
 if section == "Encuestas hogares":
     render_characterization(dataset.surveys, survey_selected, fetched_at, csv_bytes)
+    st.stop()
+
+if section == "Ficha hogares":
+    render_household_sheet(dataset, survey_selected, fetched_at, csv_bytes)
     st.stop()
 
 if section == "Barrios":
@@ -872,6 +877,7 @@ else:
     - **Intervenciones:** se lee únicamente A:L de CARGAR SOLUCIONES ACÁ del Excel de soluciones. Se conservan propuestas, ejecución, negativas y registros sin confirmar. Solo los vínculos confirmados se asignan al usuario.
     - **Cruces de soluciones:** NIS exacto, Persona/Cuenta y corroboración con barrio. Conflictos y vínculos probables quedan pendientes. Nunca se identifica a un hogar solo por barrio.
     - **Encuestas:** la caracterización incluye todas las encuestas residenciales completas seleccionadas, también las que no tienen vínculo confirmado con el padrón. El vínculo se confirma por NIS o por un DNI único asociado al Usua_ID; identificadores contradictorios, documentos compartidos y barrios diferentes quedan sin asignar. Los DNI no se muestran ni se exportan. Sus filtros territoriales son independientes de los filtros de usuarios.
+    - **Vulnerabilidad provisoria:** la ficha de hogares aplica la metodología exploratoria de CISUR: ingresos 50%, dimensión social 25% y materialidad INCALMAT 25%. La salida pública recibe únicamente el nivel económico; no publica ingresos ni gastos del hogar. Si falta alguna dimensión, el indicador general queda sin calcular.
     """)
     if mode == "Actualización automática":
         st.info("Las fuentes públicas se leen en vivo. Las fuentes privadas pasan por una salida depurada que se renueva cada hora: el DNI se utiliza solamente para resolver el cruce y nunca llega a Streamlit.")

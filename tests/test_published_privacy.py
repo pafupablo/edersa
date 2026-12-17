@@ -29,7 +29,8 @@ class PublishedPrivacyTests(unittest.TestCase):
         people_fields = source.split("const PEOPLE_SAFE_FIELDS = [", 1)[1].split("];", 1)[0].casefold()
         self.assertNotIn("titular_servicio_dni", survey_fields)
         self.assertNotIn("encuestado_dni", people_fields)
-        self.assertIn("selectColumns(surveys, SURVEY_SAFE_FIELDS)", source)
+        self.assertIn("buildSurveyOutput(surveys)", source)
+        self.assertIn("selectColumns(table, SURVEY_SAFE_FIELDS)", source)
         self.assertIn("selectColumns(people, PEOPLE_SAFE_FIELDS)", source)
         self.assertIn("['survey_uuid','usuario_id','vinculo_encuesta']", source)
 
