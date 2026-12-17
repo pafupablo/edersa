@@ -155,7 +155,7 @@ def label_period(value):
 
 
 def user_date(value):
-    """Parse the source's US-formatted user start date without guessing day/month."""
+    """Parse user start dates, prioritizing the source's day/month/year format."""
     if value is None or pd.isna(value) or not text(value):
         return pd.NaT
     if isinstance(value, (pd.Timestamp,)):
@@ -163,7 +163,9 @@ def user_date(value):
     if isinstance(value, (int, float)) and 20000 <= float(value) <= 80000:
         return (pd.Timestamp("1899-12-30") + pd.to_timedelta(float(value), unit="D")).normalize()
     source = text(value)
-    for date_format in ("%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d"):
+    # La fuente actual usa día/mes/año. Se conserva compatibilidad con fechas
+    # históricas inequívocas en mes/día/año (por ejemplo, 12/31/2025).
+    for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%d/%m/%y", "%m/%d/%Y", "%m/%d/%y"):
         parsed = pd.to_datetime(source, format=date_format, errors="coerce")
         if pd.notna(parsed):
             return parsed.normalize()

@@ -44,9 +44,14 @@ function refreshAutomation() {
     const documents = readSource(CONFIG.documents);
     const links = buildSurveyLinks(surveys, people, documents, users, neighborhoods);
     const output = SpreadsheetApp.openById(outputId);
-    writeTab(output, 'usuarios_alta', selectColumns(readSource(CONFIG.alta), ['Usua_ID','Alta']));
+    writeTab(output, 'usuarios_alta', selectColumns(
+      readSource(CONFIG.alta),
+      ['Usua_ID','Alta'],
+      {'Usua_ID': ['Id usuario','Usuario ID','usuario_id']}
+    ));
     writeTab(output, 'deuda', selectColumns(readSource(CONFIG.debt), DEBT_FIELDS));
-    writeTab(output, 'deuda_comprobantes', selectColumns(readSource(CONFIG.receipts), ['Id usuario','Comp deuda']));
+    const receipts = readSourceOptional(CONFIG.receipts);
+    if (receipts.length) writeTab(output, 'deuda_comprobantes', selectColumns(receipts, ['Id usuario','Comp deuda']));
     writeTab(output, 'encuestas', selectColumns(surveys, SURVEY_SAFE_FIELDS));
     writeTab(output, 'personas', selectColumns(people, PEOPLE_SAFE_FIELDS));
     writeTab(output, 'survey_links', links);
@@ -64,10 +69,23 @@ function readSource(spec) {
   return rows > 0 ? sheet.getRange(start, 1, rows, sheet.getLastColumn()).getValues() : [];
 }
 
-function selectColumns(table, fields) {
+function readSourceOptional(spec) {
+  const sheet = SpreadsheetApp.openById(spec[0]).getSheetByName(spec[1]);
+  if (!sheet) return [];
+  const start = spec[2];
+  const rows = sheet.getLastRow() - start + 1;
+  return rows > 0 ? sheet.getRange(start, 1, rows, sheet.getLastColumn()).getValues() : [];
+}
+
+function selectColumns(table, fields, aliases) {
   if (!table.length) return [fields];
   const positions = Object.fromEntries(table[0].map((h, i) => [String(h).trim(), i]));
-  return [fields].concat(table.slice(1).map(row => fields.map(field => positions[field] === undefined ? '' : row[positions[field]])));
+  aliases = aliases || {};
+  const sourcePosition = field => [field].concat(aliases[field] || [])
+    .map(candidate => positions[candidate])
+    .find(position => position !== undefined);
+  const selected = fields.map(sourcePosition);
+  return [fields].concat(table.slice(1).map(row => selected.map(position => position === undefined ? '' : row[position])));
 }
 
 function writeTab(book, name, values) {

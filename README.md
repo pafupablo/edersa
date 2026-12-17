@@ -54,7 +54,9 @@ El vínculo con el padrón usa NIS exacto y RENABAP cuando está disponible. Un 
 
 - Universo: **Usuarios general**, 9.527 filas en la revisión inicial. La clave es `Usua_ID`.
 - Consumos y GPS se vinculan por `Usua_ID`. **No se cruza por NIS**, porque se repite en algunos usuarios.
-- **Usuarios Alta** se vincula por `Usua_ID`. La columna `Alta` usa el formato de la fuente mes/día/año; los valores vacíos, no interpretables o conflictivos no se estiman.
+- **Usuarios Alta** se vincula por `Usua_ID`. La columna `Alta` usa el formato de la fuente día/mes/año; los valores vacíos, no interpretables o conflictivos no se estiman. También se admiten fechas históricas inequívocas en mes/día/año.
+- La automatización reconoce `Usua_ID` y también los encabezados equivalentes `Id usuario`, `Usuario ID` o `usuario_id`, pero publica siempre la clave canónica `Usua_ID`.
+- La copia de comprobantes de deuda se conserva si la pestaña privada opcional no está disponible, sin interrumpir la actualización horaria de altas y demás fuentes.
 - `id_renabap por poligono` se relaciona con `ID Renabap` en Barrios.
 - `Subt_coord` contiene longitud y `Sibt_coord` latitud en la fuente actual.
 - La etiqueta fuente `oct-24` es el mes facturado: el período consumido mostrado es agosto–septiembre de 2024. `feb-26` se muestra como diciembre de 2025–enero de 2026. Se conserva el mes facturado en `periodo_facturado` y la etiqueta original en `bimestre_fuente`; `periodo` es el inicio del período consumido, dos meses antes. Se lee el texto formateado, no el serial subyacente de Sheets.

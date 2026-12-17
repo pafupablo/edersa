@@ -6,10 +6,12 @@ from model import consumption_type, format_tenure, user_date, user_tenure_snapsh
 
 
 class UserTenureTests(unittest.TestCase):
-    def test_parses_source_dates_as_month_day_year(self):
-        self.assertEqual(user_date("2/24/2003"), pd.Timestamp("2003-02-24"))
+    def test_parses_source_dates_day_first_and_legacy_us(self):
+        self.assertEqual(user_date("24/2/2003"), pd.Timestamp("2003-02-24"))
+        self.assertEqual(user_date("31/12/2025"), pd.Timestamp("2025-12-31"))
+        self.assertEqual(user_date("02/03/2025"), pd.Timestamp("2025-03-02"))
         self.assertEqual(user_date("12/31/2025"), pd.Timestamp("2025-12-31"))
-        self.assertTrue(pd.isna(user_date("31/12/2025")))
+        self.assertTrue(pd.isna(user_date("fecha inválida")))
 
     def test_classifies_tenure_at_close_of_latest_bimonthly_period(self):
         users = pd.DataFrame(
