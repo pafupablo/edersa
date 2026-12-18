@@ -53,6 +53,14 @@ class VulnerabilityTests(unittest.TestCase):
         self.assertEqual(_board_label("Sí, solo con termicas"), "Sí, térmicas")
         self.assertEqual(_air_conditioning_label({"aire_acondicionado_cantidad": 1, "aire_acondicionado_hay": "Sí"}), "1 equipo")
 
+    def test_household_table_uses_integer_people_and_compact_headers(self):
+        source = (Path(__file__).parents[1] / "households.py").read_text(encoding="utf-8")
+        self.assertIn('view.personas_cantidad.round().astype("Int64")', source)
+        self.assertIn('NumberColumn(format="%d"', source)
+        self.assertIn('"Prob. eléctr."', source)
+        self.assertIn('"Agua cal. eléct."', source)
+        self.assertIn('"Aire acond."', source)
+
     def test_electrical_indicator_prioritizes_severe_events(self):
         row = {field: "No" for field in (
             "tienen_cables_a_la_vista", "existen_corto_circuitos_sobrecarga",

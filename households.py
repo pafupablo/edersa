@@ -288,11 +288,11 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     available_view = view.copy()
     filter_columns = st.columns([1.25, 1.25, 1.35, 1, 1])
     filter_specs = (
-        (filter_columns[0], "Vulnerabilidad general", "_filtro_vulnerabilidad", "household_filter_vulnerability"),
-        (filter_columns[1], "Problemas eléctricos", "_filtro_problemas", "household_filter_electrical"),
+        (filter_columns[0], "Vulnerabilidad", "_filtro_vulnerabilidad", "household_filter_vulnerability"),
+        (filter_columns[1], "Prob. eléctr.", "_filtro_problemas", "household_filter_electrical"),
         (filter_columns[2], "Tablero", "_filtro_tablero", "household_filter_board"),
         (filter_columns[3], "Disyuntor", "_filtro_disyuntor", "household_filter_disconnector"),
-        (filter_columns[4], "Estufa a leña", "_filtro_estufa_lena", "household_filter_wood_stove"),
+        (filter_columns[4], "Estufa leña", "_filtro_estufa_lena", "household_filter_wood_stove"),
     )
     for container, label, column, key in filter_specs:
         values = available_view[column].dropna().astype(str).unique().tolist()
@@ -312,28 +312,34 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         "Encuesta": view.hogar_id,
         "Barrio": view.barrio_encuesta,
         "Ubicación": view.ubicacion,
-        "Personas": view.personas_cantidad,
-        "Vulnerabilidad": view.vulnerabilidad_grado.map(_general_grade_label),
+        "Personas": view.personas_cantidad.round().astype("Int64"),
+        "Vulnerab.": view.vulnerabilidad_grado.map(_general_grade_label),
         "Social": view.vulnerabilidad_social.fillna("Sin datos"),
-        "Materialidad": view.vulnerabilidad_materialidad.fillna("Sin datos"),
+        "Material": view.vulnerabilidad_materialidad.fillna("Sin datos"),
         "Económica": view.vulnerabilidad_economica.fillna("Sin datos"),
-        "Problemas eléctricos": view.problemas_electricos_indicador,
+        "Prob. eléctr.": view.problemas_electricos_indicador,
         "Disyuntor": view.disyuntor,
         "Tablero": view.tablero_hay.map(_board_label),
-        "Puesta a tierra": view.puesta_tierra_hay.map(_yes_no),
-        "Estufa a leña": view.estufa_lena.map(_yes_no),
-        "Agua caliente eléctrica": view.apply(_water_electric_label, axis=1),
-        "Estufa a gas": view.estufa_gas.map(_yes_no),
-        "Aire acondicionado": view.apply(_air_conditioning_label, axis=1),
-        "Usuario EdERSA": view.usuario_vinculado.map({True: "Sí", False: "No"}),
+        "Tierra": view.puesta_tierra_hay.map(_yes_no),
+        "Estufa leña": view.estufa_lena.map(_yes_no),
+        "Agua cal. eléct.": view.apply(_water_electric_label, axis=1),
+        "Estufa gas": view.estufa_gas.map(_yes_no),
+        "Aire acond.": view.apply(_air_conditioning_label, axis=1),
+        "Usuario": view.usuario_vinculado.map({True: "Sí", False: "No"}),
         "Consumo": view.tiene_consumo.map({True: "Sí", False: "No"}),
-        "Intervenciones": view.tiene_intervenciones.map({True: "Sí", False: "No"}),
+        "Interv.": view.tiene_intervenciones.map({True: "Sí", False: "No"}),
     }).reset_index(drop=True)
     st.caption("Seleccioná una fila para abrir la ficha. El índice general solo se calcula cuando están disponibles las tres dimensiones.")
     event = st.dataframe(
-        listing.style.map(lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "", subset=["Social", "Materialidad", "Económica", "Problemas eléctricos"]),
+        listing.style.map(lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "", subset=["Social", "Material", "Económica", "Prob. eléctr."]),
         hide_index=True, width="stretch", height=440, row_height=28, on_select="rerun", selection_mode="single-row",
-        column_config={"Encuesta": st.column_config.TextColumn(width=86, pinned=True), "Barrio": st.column_config.TextColumn(width=175), "Vulnerabilidad": st.column_config.TextColumn(width=125)},
+        column_config={
+            "Encuesta": st.column_config.TextColumn(width=86, pinned=True),
+            "Barrio": st.column_config.TextColumn(width=165),
+            "Ubicación": st.column_config.TextColumn(width=135),
+            "Personas": st.column_config.NumberColumn(format="%d", width=75),
+            "Vulnerab.": st.column_config.TextColumn(width=115),
+        },
         key="household_table_" + str(pd.util.hash_pandas_object(view[["survey_uuid"]]).sum()),
     )
     export = listing.copy()
