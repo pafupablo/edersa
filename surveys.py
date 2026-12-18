@@ -93,7 +93,7 @@ def build_surveys(raw, people_raw, users, neighborhoods, documents_raw=None, lin
         s[col] = pd.to_numeric(s[col], errors="coerce").where(lambda v: v.ge(0))
     s["menores_derivados"] = (s.personas_cantidad - s.personas_mayores_edad_cantidad).where(s.personas_cantidad.ge(s.personas_mayores_edad_cantidad))
     s["personas_por_ambiente"] = s.personas_cantidad / s.ambientes_totales.where(s.ambientes_totales.gt(0))
-    s["hacinamiento_critico"] = s.personas_por_ambiente.map(lambda n: None if pd.isna(n) else n > 3)
+    s["hacinamiento_critico"] = s.personas_por_ambiente.map(lambda n: None if pd.isna(n) else n >= 3)
     s["calefactor_electrico"] = s.calefactor_electrico_cantidad.map(lambda n: None if pd.isna(n) else n > 0)
     for column in PROBLEMS:
         s[column + "_bool"] = s[column].map(yes_no)

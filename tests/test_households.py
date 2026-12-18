@@ -14,6 +14,7 @@ class VulnerabilityTests(unittest.TestCase):
         composition, crowding, social = social_vulnerability(1, 4, 2)
         self.assertEqual((composition, crowding, social), ("Alto", "Medio", "Alto"))
         self.assertEqual(social_vulnerability(2, 2, 3), ("Bajo", "Bajo", "Bajo"))
+        self.assertEqual(social_vulnerability(2, 3, 1)[1], "Alto")
 
     def test_social_requires_both_indicators(self):
         self.assertEqual(social_vulnerability(2, 3, None), ("Medio", None, None))

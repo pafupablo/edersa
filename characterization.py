@@ -70,13 +70,13 @@ def linked_household_html(row):
         return card(label,answer,"Presencia declarada; la encuesta no releva cantidad.",icon if answer=="Sí" else "")
 
     ratio = pd.to_numeric(row.get("personas_por_ambiente"),errors="coerce")
-    crowded = pd.notna(ratio) and ratio>3
+    crowded = pd.notna(ratio) and ratio>=3
     crowd_label = "Hacinamiento crítico" if crowded else "Sin hacinamiento crítico" if pd.notna(ratio) else "Sin dato"
     occupancy = '<div class="linked-grid">'+''.join([
         card("Personas en el hogar",number("personas_cantidad"),f'Mayores: {number("personas_mayores_edad_cantidad")} · Menores: {number("menores_derivados")}'),
         card("Superficie construida",number("superficie_construida")+" m²" if value("superficie_construida")!="Sin dato" else "Sin dato"),
         card("Ambientes",number("ambientes_totales"),"Se cuentan todos los ambientes, no solo dormitorios."),
-        card("Personas por ambiente",fmt(ratio,2),crowd_label+" · crítico si supera 3 personas/ambiente.",tone="linked-alert" if crowded else ""),
+        card("Personas por ambiente",fmt(ratio,2),crowd_label+" · crítico desde 3 personas/ambiente.",tone="linked-alert" if crowded else ""),
         card("Estado general",value("vivienda_estado_general")),
         card("Familias declaradas",number("familias_cantidad")),
     ])+'</div>'
