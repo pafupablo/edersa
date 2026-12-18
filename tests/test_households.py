@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from households import (
+    _general_grade_label,
     electrical_problem_indicator,
     general_semaphore,
     general_vulnerability,
@@ -43,6 +44,7 @@ class VulnerabilityTests(unittest.TestCase):
         self.assertEqual(general_semaphore(5), ("🟡", "Medio"))
         self.assertEqual(general_semaphore(6), ("🔴", "Alto"))
         self.assertEqual(general_semaphore(None), ("⚪", "Sin datos suficientes"))
+        self.assertEqual(_general_grade_label(6), "🔴 Grado 6")
 
     def test_electrical_indicator_prioritizes_severe_events(self):
         row = {field: "No" for field in (
