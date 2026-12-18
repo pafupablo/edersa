@@ -4,10 +4,12 @@ from pathlib import Path
 from households import (
     _air_conditioning_label,
     _board_label,
+    _disconnector_label,
     _general_grade_label,
     electrical_problem_indicator,
     general_semaphore,
     general_vulnerability,
+    heating_category,
     materiality_vulnerability,
     social_vulnerability,
 )
@@ -52,6 +54,24 @@ class VulnerabilityTests(unittest.TestCase):
         self.assertEqual(_board_label("Sí, con tablero completo"), "Sí, completo")
         self.assertEqual(_board_label("Sí, solo con termicas"), "Sí, térmicas")
         self.assertEqual(_air_conditioning_label({"aire_acondicionado_cantidad": 1, "aire_acondicionado_hay": "Sí"}), "1 equipo")
+        self.assertEqual(_disconnector_label("Sí"), "🟢 Sí")
+        self.assertEqual(_disconnector_label("No"), "🔴 No")
+
+    def test_heating_categories(self):
+        def row(wood, electric, air):
+            return {
+                "estufa_lena": wood,
+                "calefactor_electrico_cantidad": electric,
+                "aire_acondicionado_hay": air,
+                "aire_acondicionado_cantidad": 1 if air == "Sí" else 0,
+            }
+
+        self.assertEqual(heating_category(row("No", 1, "No")), "A1")
+        self.assertEqual(heating_category(row("No", 0, "Sí")), "A2")
+        self.assertEqual(heating_category(row("Sí", 1, "No")), "B1")
+        self.assertEqual(heating_category(row("Sí", 1, "Sí")), "B2")
+        self.assertEqual(heating_category(row("Sí", 0, "No")), "C1")
+        self.assertEqual(heating_category(row("Sí", 0, "Sí")), "C2")
 
     def test_household_table_uses_integer_people_and_compact_headers(self):
         source = (Path(__file__).parents[1] / "households.py").read_text(encoding="utf-8")

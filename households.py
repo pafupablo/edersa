@@ -39,6 +39,14 @@ RISK_COLORS = {
     "Alto": ("#B4232F", "#FDE2E2"),
     "Sin datos suficientes": ("#667788", "#E9EEF2"),
 }
+HEATING_CATEGORIES = {
+    "A1": "Eléctrica sin leña, sin AA",
+    "A2": "Eléctrica sin leña (incluye AA en invierno), con AA",
+    "B1": "Leña + eléctrica, sin AA",
+    "B2": "Leña + eléctrica (incluye AA en invierno), con AA",
+    "C1": "Sólo leña, sin AA",
+    "C2": "Sólo leña, con AA no utilizado en invierno",
+}
 
 
 def _number(value):
@@ -132,6 +140,29 @@ def disconnector_status(value):
     return "Sin dato"
 
 
+def _disconnector_label(value):
+    return "🟢 Sí" if value == "Sí" else "🔴 No" if value == "No" else "⚪ Sin dato"
+
+
+def heating_category(row):
+    """Classify the declared heating combination without inferring unknown answers."""
+    wood = yes_no(row.get("estufa_lena"))
+    electric_count = _number(row.get("calefactor_electrico_cantidad"))
+    electric = electric_count > 0 if electric_count is not None else None
+    air_count = _number(row.get("aire_acondicionado_cantidad"))
+    air_answer = yes_no(row.get("aire_acondicionado_hay"))
+    air = True if air_count is not None and air_count > 0 else False if air_count == 0 else air_answer
+    if wood is None or electric is None or air is None:
+        return None
+    if wood is False:
+        if air:
+            return "A2"
+        return "A1" if electric else None
+    if electric:
+        return "B2" if air else "B1"
+    return "C2" if air else "C1"
+
+
 def build_household_view(records, users, consumption, interventions):
     view = records.loc[records.residencial].copy()
     social_parts = view.apply(
@@ -155,6 +186,7 @@ def build_household_view(records, users, consumption, interventions):
     electrical = view.apply(electrical_problem_indicator, axis=1)
     view[["problemas_electricos_cantidad", "problemas_electricos_indicador"]] = pd.DataFrame(electrical.tolist(), index=view.index)
     view["disyuntor"] = view.tablero_hay.map(disconnector_status)
+    view["calefaccion_codigo"] = view.apply(heating_category, axis=1)
     view["hogar_id"] = view.apply(
         lambda row: str(row.get("_id")).strip() if pd.notna(row.get("_id")) and str(row.get("_id")).strip() else str(row.survey_uuid)[:8],
         axis=1,
@@ -283,7 +315,7 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     view["_filtro_vulnerabilidad"] = view.vulnerabilidad_grado.map(_general_grade_label)
     view["_filtro_problemas"] = view.problemas_electricos_indicador.fillna("Sin datos suficientes")
     view["_filtro_tablero"] = view.tablero_hay.map(_board_label)
-    view["_filtro_disyuntor"] = view.disyuntor.fillna("Sin dato")
+    view["_filtro_disyuntor"] = view.disyuntor.map(_disconnector_label)
     view["_filtro_estufa_lena"] = view.estufa_lena.map(_yes_no)
     available_view = view.copy()
     filter_columns = st.columns([1.25, 1.25, 1.35, 1, 1])
@@ -314,11 +346,12 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         "Ubicación": view.ubicacion,
         "Personas": view.personas_cantidad.round().astype("Int64"),
         "Vulnerab.": view.vulnerabilidad_grado.map(_general_grade_label),
+        "Calefacción": view.calefaccion_codigo.fillna("Sin clasif."),
         "Social": view.vulnerabilidad_social.fillna("Sin datos"),
         "Material": view.vulnerabilidad_materialidad.fillna("Sin datos"),
         "Económica": view.vulnerabilidad_economica.fillna("Sin datos"),
         "Prob. eléctr.": view.problemas_electricos_indicador,
-        "Disyuntor": view.disyuntor,
+        "Disyuntor": view.disyuntor.map(_disconnector_label),
         "Tablero": view.tablero_hay.map(_board_label),
         "Tierra": view.puesta_tierra_hay.map(_yes_no),
         "Estufa leña": view.estufa_lena.map(_yes_no),
@@ -339,6 +372,7 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
             "Ubicación": st.column_config.TextColumn(width=135),
             "Personas": st.column_config.NumberColumn(format="%d", width=75),
             "Vulnerab.": st.column_config.TextColumn(width=115),
+            "Calefacción": st.column_config.TextColumn(width=92, help="A1–A2: eléctrica sin leña. B1–B2: leña + eléctrica. C1–C2: sólo leña. Los códigos 2 incluyen aire acondicionado."),
         },
         key="household_table_" + str(pd.util.hash_pandas_object(view[["survey_uuid"]]).sum()),
     )
@@ -379,16 +413,24 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         Es un índice exploratorio y provisorio: sirve para describir y priorizar revisión, no para decidir automáticamente tarifas, subsidios o asistencia.
         """)
 
+    st.markdown("#### Calefacción")
+    heating_code = row.calefaccion_codigo if pd.notna(row.calefaccion_codigo) else "Sin clasif."
+    heating_description = HEATING_CATEGORIES.get(heating_code, "Faltan datos o el hogar no declaró leña, calefactor eléctrico ni aire acondicionado como combinación clasificable.")
+    heating_col, heating_note_col = st.columns([1, 3])
+    heating_col.metric("Código", heating_code, help="Clasificación construida con estufa a leña, cantidad de calefactores eléctricos y presencia de aire acondicionado.")
+    heating_note_col.markdown(f"**{html.escape(heating_description)}**")
+    heating_note_col.caption("Cuando hay leña y aire, B2 requiere además calefactor eléctrico declarado; sin calefactor eléctrico se clasifica C2.")
+
     st.markdown("#### Instalación y problemas eléctricos")
     electric_cols = st.columns(4)
     electric_cols[0].metric("Indicador de problemas", row.problemas_electricos_indicador, help="Crítico: descarga a personas o principio de incendio. Alto: cortocircuitos/sobrecarga o 3 o más problemas. Medio: 1 o 2 problemas restantes. Sin problemas: todas las respuestas disponibles son negativas.")
     electric_cols[1].metric("Problemas declarados", _fmt(row.problemas_electricos_cantidad), help=f"Cantidad de respuestas afirmativas entre {len(PROBLEMS)} problemas relevados.")
-    electric_cols[2].metric("Disyuntor", row.disyuntor)
+    electric_cols[2].metric("Disyuntor", _disconnector_label(row.disyuntor))
     electric_cols[3].metric("Tablero", _board_label(row.tablero_hay))
     electrical_detail = pd.DataFrame([
         ("Pilar", _yes_no(row.pilar_hay)),
         ("Tablero", _board_label(row.tablero_hay)),
-        ("Disyuntor", row.disyuntor),
+        ("Disyuntor", _disconnector_label(row.disyuntor)),
         ("Puesta a tierra", _yes_no(row.puesta_tierra_hay)),
         *[(label, _yes_no(row.get(field))) for field, label in PROBLEMS.items()],
     ], columns=["Variable", "Respuesta"])
