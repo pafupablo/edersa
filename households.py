@@ -47,6 +47,14 @@ HEATING_CATEGORIES = {
     "C1": "Sólo leña, sin AA",
     "C2": "Sólo leña, con AA no utilizado en invierno",
 }
+HEATING_COLORS = {
+    "A1": ("#3B2A00", "#F2C14E"),
+    "A2": ("#3B2A00", "#D8B24B"),
+    "B1": ("#263442", "#B5A064"),
+    "B2": ("#FFFFFF", "#7A8490"),
+    "C1": ("#FFFFFF", "#486B8A"),
+    "C2": ("#FFFFFF", "#173F5F"),
+}
 
 
 def _number(value):
@@ -161,6 +169,13 @@ def heating_category(row):
     if electric:
         return "B2" if air else "B1"
     return "C2" if air else "C1"
+
+
+def _heating_cell_style(value):
+    if value not in HEATING_COLORS:
+        return ""
+    foreground, background = HEATING_COLORS[value]
+    return f"background-color:{background};color:{foreground};font-weight:800"
 
 
 def build_household_view(records, users, consumption, interventions):
@@ -367,8 +382,12 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         "Interv.": view.tiene_intervenciones.map({True: "Sí", False: "No"}),
     }).reset_index(drop=True)
     st.caption("Seleccioná una fila para abrir la ficha. El índice general solo se calcula cuando están disponibles las tres dimensiones.")
+    styled_listing = listing.style.map(
+        lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "",
+        subset=["Social", "Material", "Económica", "Prob. eléctr."],
+    ).map(_heating_cell_style, subset=["Calefacción"])
     event = st.dataframe(
-        listing.style.map(lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "", subset=["Social", "Material", "Económica", "Prob. eléctr."]),
+        styled_listing,
         hide_index=True, width="stretch", height=440, row_height=28, on_select="rerun", selection_mode="single-row",
         column_config={
             "Encuesta": st.column_config.TextColumn(width=86, pinned=True),
@@ -421,7 +440,13 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     heating_code = row.calefaccion_codigo if pd.notna(row.calefaccion_codigo) else "Sin clasif."
     heating_description = HEATING_CATEGORIES.get(heating_code, "Faltan datos o el hogar no declaró leña, calefactor eléctrico ni aire acondicionado como combinación clasificable.")
     heating_col, heating_note_col = st.columns([1, 3])
-    heating_col.metric("Código", heating_code, help="Clasificación construida con estufa a leña, cantidad de calefactores eléctricos y presencia de aire acondicionado.")
+    heating_foreground, heating_background = HEATING_COLORS.get(heating_code, ("#52697D", "#E9EEF2"))
+    heating_col.markdown(
+        f'<div class="household-card" style="border-top-color:{heating_background};background:{heating_background}">'
+        f'<small style="color:{heating_foreground}">Código</small><strong style="color:{heating_foreground};font-size:1.55rem">{html.escape(heating_code)}</strong>'
+        f'<span style="color:{heating_foreground}">Clasificación de calefacción</span></div>',
+        unsafe_allow_html=True,
+    )
     heating_note_col.markdown(f"**{html.escape(heating_description)}**")
     heating_note_col.caption("Cuando hay leña y aire, B2 requiere además calefactor eléctrico declarado; sin calefactor eléctrico se clasifica C2.")
 

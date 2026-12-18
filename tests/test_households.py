@@ -6,6 +6,7 @@ from households import (
     _board_label,
     _disconnector_label,
     _general_grade_label,
+    _heating_cell_style,
     electrical_problem_indicator,
     general_semaphore,
     general_vulnerability,
@@ -72,6 +73,9 @@ class VulnerabilityTests(unittest.TestCase):
         self.assertEqual(heating_category(row("Sí", 1, "Sí")), "B2")
         self.assertEqual(heating_category(row("Sí", 0, "No")), "C1")
         self.assertEqual(heating_category(row("Sí", 0, "Sí")), "C2")
+        self.assertIn("#F2C14E", _heating_cell_style("A1"))
+        self.assertIn("#173F5F", _heating_cell_style("C2"))
+        self.assertEqual(_heating_cell_style("Sin clasif."), "")
 
     def test_household_table_uses_integer_people_and_compact_headers(self):
         source = (Path(__file__).parents[1] / "households.py").read_text(encoding="utf-8")
