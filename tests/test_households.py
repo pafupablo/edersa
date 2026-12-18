@@ -2,6 +2,8 @@ import unittest
 from pathlib import Path
 
 from households import (
+    _air_conditioning_label,
+    _board_label,
     _general_grade_label,
     electrical_problem_indicator,
     general_semaphore,
@@ -44,7 +46,12 @@ class VulnerabilityTests(unittest.TestCase):
         self.assertEqual(general_semaphore(5), ("🟡", "Medio"))
         self.assertEqual(general_semaphore(6), ("🔴", "Alto"))
         self.assertEqual(general_semaphore(None), ("⚪", "Sin datos suficientes"))
-        self.assertEqual(_general_grade_label(6), "🔴 Grado 6")
+        self.assertEqual(_general_grade_label(6), "🔴 Media-alta")
+
+    def test_compact_household_labels(self):
+        self.assertEqual(_board_label("Sí, con tablero completo"), "Sí, completo")
+        self.assertEqual(_board_label("Sí, solo con termicas"), "Sí, térmicas")
+        self.assertEqual(_air_conditioning_label({"aire_acondicionado_cantidad": 1, "aire_acondicionado_hay": "Sí"}), "1 equipo")
 
     def test_electrical_indicator_prioritizes_severe_events(self):
         row = {field: "No" for field in (

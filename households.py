@@ -24,6 +24,15 @@ GENERAL_LABELS = {
     6: "Vulnerabilidad media-alta",
     7: "Alta vulnerabilidad",
 }
+GENERAL_SHORT_LABELS = {
+    1: "Muy baja",
+    2: "Baja",
+    3: "Media-baja",
+    4: "Media",
+    5: "Media alta",
+    6: "Media-alta",
+    7: "Alta",
+}
 RISK_COLORS = {
     "Bajo": ("#2E7D32", "#E2F3E6"),
     "Medio": ("#B87400", "#FFF1BF"),
@@ -189,7 +198,17 @@ def _yes_no(value):
 
 
 def _board_label(value):
-    return str(value).replace("_", " ").strip() if pd.notna(value) and str(value).strip() else "Sin dato"
+    if pd.isna(value) or not str(value).strip():
+        return "Sin dato"
+    label = str(value).replace("_", " ").strip()
+    key = normalized(label)
+    if "completo" in key:
+        return "Sí, completo"
+    if "solo" in key and "termica" in key:
+        return "Sí, térmicas"
+    if "solo" in key and "disyuntor" in key:
+        return "Sí, disyuntor"
+    return "No" if key == "no" else label
 
 
 def _water_electric_label(row):
@@ -203,7 +222,7 @@ def _air_conditioning_label(row):
     count = _number(row.get("aire_acondicionado_cantidad"))
     present = yes_no(row.get("aire_acondicionado_hay"))
     if count is not None and count > 0:
-        return f"Sí · {_fmt(count)} equipo{'s' if count != 1 else ''}"
+        return f"{_fmt(count)} equipo{'s' if count != 1 else ''}"
     return "Sí" if present is True else "No" if present is False or count == 0 else "Sin dato"
 
 
@@ -219,7 +238,7 @@ def general_semaphore(grade):
 
 def _general_grade_label(grade):
     semaphore, _ = general_semaphore(grade)
-    return f"{semaphore} Grado {int(grade)}" if grade is not None and pd.notna(grade) else "⚪ Sin datos suficientes"
+    return f"{semaphore} {GENERAL_SHORT_LABELS[int(grade)]}" if grade is not None and pd.notna(grade) else "⚪ Sin datos"
 
 
 def _vulnerability_card(label, value, note="", risk_override=None):
@@ -278,7 +297,8 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     for container, label, column, key in filter_specs:
         values = available_view[column].dropna().astype(str).unique().tolist()
         if column == "_filtro_vulnerabilidad":
-            values.sort(key=lambda value: int(value.split("Grado ", 1)[1]) if "Grado " in value else 99)
+            order = {f"{general_semaphore(grade)[0]} {label}": grade for grade, label in GENERAL_SHORT_LABELS.items()}
+            values.sort(key=lambda value: order.get(value, 99))
         else:
             values.sort()
         selected = container.selectbox(label, ["Todos", *values], key=key)
@@ -293,7 +313,7 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         "Barrio": view.barrio_encuesta,
         "Ubicación": view.ubicacion,
         "Personas": view.personas_cantidad,
-        "Vulnerabilidad general": view.vulnerabilidad_grado.map(_general_grade_label),
+        "Vulnerabilidad": view.vulnerabilidad_grado.map(_general_grade_label),
         "Social": view.vulnerabilidad_social.fillna("Sin datos"),
         "Materialidad": view.vulnerabilidad_materialidad.fillna("Sin datos"),
         "Económica": view.vulnerabilidad_economica.fillna("Sin datos"),
@@ -313,7 +333,7 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     event = st.dataframe(
         listing.style.map(lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "", subset=["Social", "Materialidad", "Económica", "Problemas eléctricos"]),
         hide_index=True, width="stretch", height=440, row_height=28, on_select="rerun", selection_mode="single-row",
-        column_config={"Encuesta": st.column_config.TextColumn(width=86, pinned=True), "Barrio": st.column_config.TextColumn(width=175), "Vulnerabilidad general": st.column_config.TextColumn(width=155)},
+        column_config={"Encuesta": st.column_config.TextColumn(width=86, pinned=True), "Barrio": st.column_config.TextColumn(width=175), "Vulnerabilidad": st.column_config.TextColumn(width=125)},
         key="household_table_" + str(pd.util.hash_pandas_object(view[["survey_uuid"]]).sum()),
     )
     export = listing.copy()
@@ -335,7 +355,7 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     cols = st.columns(4)
     with cols[0]:
         semaphore, general_risk = general_semaphore(row.vulnerabilidad_grado)
-        _vulnerability_card("Vulnerabilidad general", _general_grade_label(row.vulnerabilidad_grado), "Escala de 1 a 7" if pd.notna(row.vulnerabilidad_grado) else "Falta al menos una dimensión", general_risk)
+        _vulnerability_card("Vulnerabilidad general", _general_grade_label(row.vulnerabilidad_grado), "" if pd.notna(row.vulnerabilidad_grado) else "Falta al menos una dimensión", general_risk)
     with cols[1]:
         _vulnerability_card("Dimensión social", row.vulnerabilidad_social, f"Composición: {row.riesgo_composicion or 'sin dato'} · Hacinamiento: {row.riesgo_hacinamiento or 'sin dato'}")
     with cols[2]:
