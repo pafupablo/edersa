@@ -188,8 +188,37 @@ def _yes_no(value):
     return "Sí" if result is True else "No" if result is False else "Sin dato"
 
 
-def _vulnerability_card(label, value, note=""):
-    risk = value if value in RISK_COLORS else "Sin datos suficientes"
+def _board_label(value):
+    return str(value).replace("_", " ").strip() if pd.notna(value) and str(value).strip() else "Sin dato"
+
+
+def _water_electric_label(row):
+    result = yes_no(row.get("energia_calefaccion_agua/Electricidad"))
+    if result is None and "electricidad" in normalized(row.get("energia_calefaccion_agua")):
+        result = True
+    return "Sí" if result is True else "No" if result is False else "Sin dato"
+
+
+def _air_conditioning_label(row):
+    count = _number(row.get("aire_acondicionado_cantidad"))
+    present = yes_no(row.get("aire_acondicionado_hay"))
+    if count is not None and count > 0:
+        return f"Sí · {_fmt(count)} equipo{'s' if count != 1 else ''}"
+    return "Sí" if present is True else "No" if present is False or count == 0 else "Sin dato"
+
+
+def general_semaphore(grade):
+    if grade is None or pd.isna(grade):
+        return "⚪", "Sin datos suficientes"
+    if grade <= 2:
+        return "🟢", "Bajo"
+    if grade <= 5:
+        return "🟡", "Medio"
+    return "🔴", "Alto"
+
+
+def _vulnerability_card(label, value, note="", risk_override=None):
+    risk = risk_override or (value if value in RISK_COLORS else "Sin datos suficientes")
     color, background = RISK_COLORS[risk]
     shown = value or "Sin datos suficientes"
     st.markdown(
@@ -232,14 +261,18 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         "Barrio": view.barrio_encuesta,
         "Ubicación": view.ubicacion,
         "Personas": view.personas_cantidad,
-        "Vulnerabilidad": view.apply(lambda row: f"{int(row.vulnerabilidad_grado)} · {row.vulnerabilidad_general}" if pd.notna(row.vulnerabilidad_grado) else row.vulnerabilidad_general, axis=1),
+        "Semáforo general": view.apply(lambda row: f"{general_semaphore(row.vulnerabilidad_grado)[0]} {int(row.vulnerabilidad_grado)} · {row.vulnerabilidad_general}" if pd.notna(row.vulnerabilidad_grado) else "⚪ Sin datos suficientes", axis=1),
         "Social": view.vulnerabilidad_social.fillna("Sin datos"),
         "Materialidad": view.vulnerabilidad_materialidad.fillna("Sin datos"),
         "Económica": view.vulnerabilidad_economica.fillna("Sin datos"),
         "Problemas eléctricos": view.problemas_electricos_indicador,
         "Disyuntor": view.disyuntor,
-        "Tablero": view.tablero_hay.map(lambda value: str(value).replace("_", " ") if pd.notna(value) and str(value).strip() else "Sin dato"),
+        "Tablero": view.tablero_hay.map(_board_label),
         "Puesta a tierra": view.puesta_tierra_hay.map(_yes_no),
+        "Estufa a leña": view.estufa_lena.map(_yes_no),
+        "Agua caliente eléctrica": view.apply(_water_electric_label, axis=1),
+        "Estufa a gas": view.estufa_gas.map(_yes_no),
+        "Aire acondicionado": view.apply(_air_conditioning_label, axis=1),
         "Usuario EdERSA": view.usuario_vinculado.map({True: "Sí", False: "No"}),
         "Consumo": view.tiene_consumo.map({True: "Sí", False: "No"}),
         "Intervenciones": view.tiene_intervenciones.map({True: "Sí", False: "No"}),
@@ -248,7 +281,7 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     event = st.dataframe(
         listing.style.map(lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "", subset=["Social", "Materialidad", "Económica", "Problemas eléctricos"]),
         hide_index=True, width="stretch", height=440, row_height=28, on_select="rerun", selection_mode="single-row",
-        column_config={"Encuesta": st.column_config.TextColumn(width=86, pinned=True), "Barrio": st.column_config.TextColumn(width=175), "Vulnerabilidad": st.column_config.TextColumn(width=190)},
+        column_config={"Encuesta": st.column_config.TextColumn(width=86, pinned=True), "Barrio": st.column_config.TextColumn(width=175), "Semáforo general": st.column_config.TextColumn(width=210)},
         key="household_table_" + str(pd.util.hash_pandas_object(view[["survey_uuid"]]).sum()),
     )
     export = listing.copy()
@@ -269,7 +302,8 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     st.markdown("#### Vulnerabilidad provisoria")
     cols = st.columns(4)
     with cols[0]:
-        _vulnerability_card("Indicador general", row.vulnerabilidad_general, f"Grado {_fmt(row.vulnerabilidad_grado)} de 7" if pd.notna(row.vulnerabilidad_grado) else "Falta al menos una dimensión")
+        semaphore, general_risk = general_semaphore(row.vulnerabilidad_grado)
+        _vulnerability_card("Semáforo general", f"{semaphore} {row.vulnerabilidad_general}", f"Grado {_fmt(row.vulnerabilidad_grado)} de 7" if pd.notna(row.vulnerabilidad_grado) else "Falta al menos una dimensión", general_risk)
     with cols[1]:
         _vulnerability_card("Dimensión social", row.vulnerabilidad_social, f"Composición: {row.riesgo_composicion or 'sin dato'} · Hacinamiento: {row.riesgo_hacinamiento or 'sin dato'}")
     with cols[2]:
@@ -292,15 +326,22 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     electric_cols[0].metric("Indicador de problemas", row.problemas_electricos_indicador, help="Crítico: descarga a personas o principio de incendio. Alto: cortocircuitos/sobrecarga o 3 o más problemas. Medio: 1 o 2 problemas restantes. Sin problemas: todas las respuestas disponibles son negativas.")
     electric_cols[1].metric("Problemas declarados", _fmt(row.problemas_electricos_cantidad), help=f"Cantidad de respuestas afirmativas entre {len(PROBLEMS)} problemas relevados.")
     electric_cols[2].metric("Disyuntor", row.disyuntor)
-    electric_cols[3].metric("Puesta a tierra", _yes_no(row.puesta_tierra_hay))
+    electric_cols[3].metric("Tablero", _board_label(row.tablero_hay))
     electrical_detail = pd.DataFrame([
         ("Pilar", _yes_no(row.pilar_hay)),
-        ("Tablero", str(row.tablero_hay).replace("_", " ") if pd.notna(row.tablero_hay) and str(row.tablero_hay).strip() else "Sin dato"),
+        ("Tablero", _board_label(row.tablero_hay)),
         ("Disyuntor", row.disyuntor),
         ("Puesta a tierra", _yes_no(row.puesta_tierra_hay)),
         *[(label, _yes_no(row.get(field))) for field, label in PROBLEMS.items()],
     ], columns=["Variable", "Respuesta"])
     st.dataframe(electrical_detail, hide_index=True, width="stretch")
+
+    st.markdown("#### Equipamiento y energía del hogar")
+    equipment_cols = st.columns(4)
+    equipment_cols[0].metric("Estufa a leña", _yes_no(row.estufa_lena))
+    equipment_cols[1].metric("Agua caliente eléctrica", _water_electric_label(row), help="Indica si la electricidad es una de las fuentes utilizadas para calentar agua. El equipo específico queda en el detalle del relevamiento.")
+    equipment_cols[2].metric("Estufa a gas", _yes_no(row.estufa_gas))
+    equipment_cols[3].metric("Aire acondicionado", _air_conditioning_label(row))
 
     if row.tiene_consumo:
         with st.expander("Consumo vinculado", expanded=True):

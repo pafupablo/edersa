@@ -3,6 +3,7 @@ from pathlib import Path
 
 from households import (
     electrical_problem_indicator,
+    general_semaphore,
     general_vulnerability,
     materiality_vulnerability,
     social_vulnerability,
@@ -36,6 +37,12 @@ class VulnerabilityTests(unittest.TestCase):
         self.assertEqual(general_vulnerability("Medio", "Medio", "Medio")[:2], (4, "Vulnerabilidad media"))
         self.assertEqual(general_vulnerability("Alto", "Alto", "Alto")[:2], (7, "Alta vulnerabilidad"))
         self.assertEqual(general_vulnerability("Bajo", "Bajo", None)[:2], (None, "Sin datos suficientes"))
+
+    def test_general_semaphore_groups_the_seven_grades(self):
+        self.assertEqual(general_semaphore(1), ("🟢", "Bajo"))
+        self.assertEqual(general_semaphore(5), ("🟡", "Medio"))
+        self.assertEqual(general_semaphore(6), ("🔴", "Alto"))
+        self.assertEqual(general_semaphore(None), ("⚪", "Sin datos suficientes"))
 
     def test_electrical_indicator_prioritizes_severe_events(self):
         row = {field: "No" for field in (
