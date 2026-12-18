@@ -313,24 +313,28 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
 
     st.markdown("#### Tabla de hogares")
     view["_filtro_vulnerabilidad"] = view.vulnerabilidad_grado.map(_general_grade_label)
+    view["_filtro_calefaccion"] = view.calefaccion_codigo.fillna("Sin clasif.")
     view["_filtro_problemas"] = view.problemas_electricos_indicador.fillna("Sin datos suficientes")
     view["_filtro_tablero"] = view.tablero_hay.map(_board_label)
     view["_filtro_disyuntor"] = view.disyuntor.map(_disconnector_label)
     view["_filtro_estufa_lena"] = view.estufa_lena.map(_yes_no)
     available_view = view.copy()
-    filter_columns = st.columns([1.25, 1.25, 1.35, 1, 1])
+    filter_columns = st.columns([1.2, 1, 1.1, 1.15, 1, 1])
     filter_specs = (
         (filter_columns[0], "Vulnerabilidad", "_filtro_vulnerabilidad", "household_filter_vulnerability"),
-        (filter_columns[1], "Prob. eléctr.", "_filtro_problemas", "household_filter_electrical"),
-        (filter_columns[2], "Tablero", "_filtro_tablero", "household_filter_board"),
-        (filter_columns[3], "Disyuntor", "_filtro_disyuntor", "household_filter_disconnector"),
-        (filter_columns[4], "Estufa leña", "_filtro_estufa_lena", "household_filter_wood_stove"),
+        (filter_columns[1], "Calefacción", "_filtro_calefaccion", "household_filter_heating"),
+        (filter_columns[2], "Prob. eléctr.", "_filtro_problemas", "household_filter_electrical"),
+        (filter_columns[3], "Tablero", "_filtro_tablero", "household_filter_board"),
+        (filter_columns[4], "Disyuntor", "_filtro_disyuntor", "household_filter_disconnector"),
+        (filter_columns[5], "Estufa leña", "_filtro_estufa_lena", "household_filter_wood_stove"),
     )
     for container, label, column, key in filter_specs:
         values = available_view[column].dropna().astype(str).unique().tolist()
         if column == "_filtro_vulnerabilidad":
             order = {f"{general_semaphore(grade)[0]} {label}": grade for grade, label in GENERAL_SHORT_LABELS.items()}
             values.sort(key=lambda value: order.get(value, 99))
+        elif column == "_filtro_calefaccion":
+            values.sort(key=lambda value: [*HEATING_CATEGORIES, "Sin clasif."].index(value))
         else:
             values.sort()
         selected = container.selectbox(label, ["Todos", *values], key=key)
