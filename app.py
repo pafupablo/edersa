@@ -965,17 +965,71 @@ elif section == "Intervenciones":
     d.metric("Ejecutadas", fmt(confirmed_all.estado.eq("Ejecutada").sum()), help="Intervenciones únicas, vinculadas a un usuario y marcadas explícitamente como ejecutadas en la fuente.")
     e.metric("Sin solución", fmt(len(incomplete_unique)), help="Filas únicas de la fuente que no informan una solución o propuesta. Se conservan para revisión y no forman parte del total de intervenciones.")
     st.caption(f"Los KPI corresponden a toda la fuente y excluyen duplicados exactos. Con los filtros actuales quedan {fmt(len(confirmed))} intervenciones vinculadas, correspondientes a {fmt(confirmed.usuario_id.nunique())} usuarios.")
-    linked_tab, pending_tab = st.tabs(["Vinculadas a la selección", "Vínculos a revisar"])
+
+    st.markdown("#### Explorar intervenciones vinculadas")
+    intervention_scope = st.segmented_control(
+        "Universo del resumen",
+        ["Usuarios filtrados", "Toda la fuente"],
+        default="Usuarios filtrados",
+        key="intervention_summary_scope",
+    )
+    scoped_confirmed = confirmed if intervention_scope == "Usuarios filtrados" else confirmed_all
+    filter_a, filter_b = st.columns(2)
+    with filter_a:
+        chosen_type = st.multiselect("Solución / propuesta", sorted(scoped_confirmed.solucion.unique()), key="intervention_type")
+    with filter_b:
+        chosen_state = st.multiselect("Estado de la solución", sorted(scoped_confirmed.estado.unique()), key="intervention_state")
+    explored = scoped_confirmed.copy()
+    if chosen_type:
+        explored = explored.loc[explored.solucion.isin(chosen_type)]
+    if chosen_state:
+        explored = explored.loc[explored.estado.isin(chosen_state)]
+
+    explored_executed = int(explored.estado.eq("Ejecutada").sum())
+    execution_rate = explored_executed / len(explored) * 100 if len(explored) else 0
+    dated_count = int(explored.fecha.notna().sum())
+    dated_rate = dated_count / len(explored) * 100 if len(explored) else 0
+    x1, x2, x3, x4 = st.columns(4)
+    x1.metric("Registros seleccionados", fmt(len(explored)), help="Intervenciones vinculadas que permanecen después de aplicar el universo y los filtros de esta sección.")
+    x2.metric("Usuarios alcanzados", fmt(explored.usuario_id.nunique()), help="Usuarios distintos con al menos una intervención dentro de la selección dinámica.")
+    x3.metric("Ejecución", f"{fmt(explored_executed)} · {fmt(execution_rate, 1)}%", help="Cantidad y proporción de registros seleccionados marcados explícitamente como ejecutados.")
+    x4.metric("Con fecha válida", f"{fmt(dated_count)} · {fmt(dated_rate, 1)}%", help="Cantidad y proporción de registros cuya fecha puede interpretarse para construir la evolución temporal.")
+
+    if explored.empty:
+        st.info("No hay intervenciones vinculadas con esta combinación de universo y filtros.")
+    else:
+        state_counts = explored.groupby("estado", as_index=False).size().rename(columns={"estado": "Estado", "size": "Registros"})
+        state_counts["Porcentaje"] = state_counts.Registros / state_counts.Registros.sum() * 100
+        state_counts["Etiqueta"] = state_counts.apply(lambda row: f"{fmt(row.Registros)} · {fmt(row.Porcentaje, 1)}%", axis=1)
+        state_counts = state_counts.sort_values("Registros")
+        solution_counts = explored.groupby("solucion", as_index=False).size().rename(columns={"solucion": "Solución", "size": "Registros"}).sort_values("Registros")
+        solution_counts["Etiqueta"] = solution_counts.Registros.map(fmt)
+        chart_a, chart_b = st.columns(2)
+        with chart_a:
+            st.markdown("##### Estado de las intervenciones")
+            fig = px.bar(state_counts, x="Registros", y="Estado", orientation="h", text="Etiqueta", color="Estado", color_discrete_sequence=COLORS)
+            fig.update_traces(textposition="outside", cliponaxis=False)
+            fig.update_layout(showlegend=False)
+            chart(fig, "intervention_states", height=max(300, 45 * len(state_counts) + 110), top_margin=10)
+        with chart_b:
+            st.markdown("##### Soluciones registradas")
+            fig = px.bar(solution_counts, x="Registros", y="Solución", orientation="h", text="Etiqueta", color_discrete_sequence=["#30598F"])
+            fig.update_traces(textposition="outside", cliponaxis=False)
+            chart(fig, "intervention_solutions", height=max(300, 45 * len(solution_counts) + 110), top_margin=10)
+        timeline = explored.loc[explored.fecha.notna()].copy()
+        if not timeline.empty:
+            timeline["Mes"] = timeline.fecha.dt.to_period("M").astype(str)
+            timeline = timeline.groupby(["Mes", "estado"], as_index=False).size().rename(columns={"estado": "Estado", "size": "Registros"})
+            st.markdown("##### Evolución mensual de los registros con fecha")
+            fig = px.bar(timeline, x="Mes", y="Registros", color="Estado", barmode="stack", color_discrete_sequence=COLORS, text_auto=True)
+            chart(fig, "intervention_timeline", height=350, top_margin=35)
+            st.caption("La fecha corresponde al campo informado en la fuente. Los registros sin una fecha interpretable permanecen en los KPI y tablas, pero no aparecen en esta evolución.")
+
+    linked_tab, pending_tab = st.tabs(["Detalle vinculado", "Vínculos a revisar"])
     with linked_tab:
-        st.caption("Se aplican los filtros de usuarios de la barra lateral. Solo se incluyen vínculos confirmados; los duplicados exactos se cuentan una vez.")
-        chosen_type = st.multiselect("Solución / propuesta", sorted(confirmed.solucion.unique()), key="intervention_type")
-        chosen_state = st.multiselect("Estado de la solución", sorted(confirmed.estado.unique()), key="intervention_state")
-        if chosen_type:
-            confirmed = confirmed.loc[confirmed.solucion.isin(chosen_type)]
-        if chosen_state:
-            confirmed = confirmed.loc[confirmed.estado.isin(chosen_state)]
+        st.caption("La tabla responde al universo y a los filtros del resumen. Solo incluye vínculos confirmados y cuenta una vez los duplicados exactos.")
         labels = {"fila_fuente": "Fila fuente", "usuario_id": "Usua_ID", "solucion": "Solución / propuesta", "estado": "Estado", "fecha": "Fecha", "fecha_fuente": "Fecha o nota original", "barrio_fuente": "Barrio informado", "criterio": "Criterio del vínculo"}
-        shown_events = confirmed.sort_values("fecha", ascending=False, na_position="last")[list(labels)].rename(columns=labels)
+        shown_events = explored.sort_values("fecha", ascending=False, na_position="last")[list(labels)].rename(columns=labels)
         st.dataframe(shown_events, hide_index=True, width="stretch")
         st.download_button("Descargar intervenciones vinculadas · CSV", csv_bytes(shown_events), "edersa_intervenciones.csv", "text/csv")
     with pending_tab:
@@ -983,6 +1037,13 @@ elif section == "Intervenciones":
         pending_status = st.multiselect("Situación del vínculo", sorted(pending.vinculo.unique()), key="intervention_pending_status")
         if pending_status:
             pending = pending.loc[pending.vinculo.isin(pending_status)]
+        pending_counts = pending.groupby("vinculo", as_index=False).size().rename(columns={"vinculo": "Situación", "size": "Registros"}).sort_values("Registros")
+        if not pending_counts.empty:
+            pending_counts["Etiqueta"] = pending_counts.Registros.map(fmt)
+            fig = px.bar(pending_counts, x="Registros", y="Situación", orientation="h", text="Etiqueta", color="Situación", color_discrete_sequence=COLORS)
+            fig.update_traces(textposition="outside", cliponaxis=False)
+            fig.update_layout(showlegend=False)
+            chart(fig, "intervention_pending", height=max(280, 45 * len(pending_counts) + 100), top_margin=10)
         review_labels = {"fila_fuente": "Fila fuente", "solucion": "Solución / propuesta", "estado": "Estado", "barrio_fuente": "Barrio informado", "nis_fuente": "NIS informado", "persona": "Persona", "cuenta": "Cuenta", "sum_fuente": "Persona-Cuenta en sum", "vinculo": "Situación", "criterio": "Motivo", "candidatos": "Usuarios candidatos"}
         shown_pending = pending[list(review_labels)].rename(columns=review_labels)
         st.dataframe(shown_pending, hide_index=True, width="stretch")
