@@ -542,7 +542,32 @@ if section == "General":
 
 elif section == "Ficha de usuarios":
     view = enrich_user_view(filtered, latest_raw, selected_c, raw_selected_c, tenure_snapshot, interventions)
-    st.markdown("#### Filtra para seleccionar usuarios.")
+    st.markdown("### Elegí cómo querés trabajar")
+    table_mode = st.segmented_control(
+        "Modo de uso de la tabla",
+        ["Ver ficha individual", "Seleccionar y descargar"],
+        default="Ver ficha individual",
+        required=True,
+        format_func=lambda mode: "👤  Ficha individual" if mode == "Ver ficha individual" else "☑  Seleccionar y descargar",
+        label_visibility="collapsed",
+        width="stretch",
+        key="user_table_mode",
+    )
+    mode_is_multiple = table_mode == "Seleccionar y descargar"
+    mode_accent = "#B27D00" if mode_is_multiple else "#30598F"
+    mode_soft = "#FFF7D6" if mode_is_multiple else "#EEF5FC"
+    mode_title = "Selección múltiple de usuarios" if mode_is_multiple else "Ficha individual de usuario"
+    mode_description = (
+        "Marcá uno, varios o todos los usuarios y descargá únicamente esa selección. La selección se conserva al cambiar filtros."
+        if mode_is_multiple
+        else "Elegí un usuario de la tabla para abrir su ficha completa, con consumo, deuda e intervenciones."
+    )
+    st.markdown(
+        f'<style>.st-key-user_table_mode button[aria-checked="true"]{{background:{mode_accent}!important;border-color:{mode_accent}!important;color:white!important}}</style>'
+        f'<div class="mode-banner" style="--mode-accent:{mode_accent};--mode-soft:{mode_soft}"><h3>{mode_title}</h3><p>{mode_description}</p></div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown("#### Filtros del universo")
     st.caption("Filtrá por la mediana de consumo de cada usuario dentro de la ventana seleccionada. Podés completar uno o ambos límites.")
     median_from_col, median_to_col = st.columns(2)
     median_from = median_from_col.number_input(
@@ -626,31 +651,6 @@ elif section == "Ficha de usuarios":
     table_data_hash = str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum())
     columns_signature = "-".join(str(table_options.index(column)) for column in visible_optional_columns)
     listing_export = user_export(view, latest)
-    st.markdown("### Elegí cómo querés trabajar")
-    table_mode = st.segmented_control(
-        "Modo de uso de la tabla",
-        ["Ver ficha individual", "Seleccionar y descargar"],
-        default="Ver ficha individual",
-        required=True,
-        format_func=lambda mode: "👤  Ficha individual" if mode == "Ver ficha individual" else "☑  Seleccionar y descargar",
-        label_visibility="collapsed",
-        width="stretch",
-        key="user_table_mode",
-    )
-    mode_is_multiple = table_mode == "Seleccionar y descargar"
-    mode_accent = "#B27D00" if mode_is_multiple else "#30598F"
-    mode_soft = "#FFF7D6" if mode_is_multiple else "#EEF5FC"
-    mode_title = "Selección múltiple de usuarios" if mode_is_multiple else "Ficha individual de usuario"
-    mode_description = (
-        "Marcá uno, varios o todos los usuarios y descargá únicamente esa selección. La selección se conserva al cambiar filtros."
-        if mode_is_multiple
-        else "Elegí un usuario de la tabla para abrir su ficha completa, con consumo, deuda e intervenciones."
-    )
-    st.markdown(
-        f'<style>.st-key-user_table_mode button[aria-checked="true"]{{background:{mode_accent}!important;border-color:{mode_accent}!important;color:white!important}}</style>'
-        f'<div class="mode-banner" style="--mode-accent:{mode_accent};--mode-soft:{mode_soft}"><h3>{mode_title}</h3><p>{mode_description}</p></div>',
-        unsafe_allow_html=True,
-    )
     if table_mode == "Seleccionar y descargar":
         visible_ids = view.usuario_id.astype(str).tolist()
         valid_ids = set(dataset.users.usuario_id.astype(str))

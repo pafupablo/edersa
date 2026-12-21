@@ -127,7 +127,7 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertIn('"Ficha de usuarios": "Ficha de usuario"', source)
         self.assertIn('class="section-sticky"', source)
         self.assertIn('st.caption("Usuarios EdERSA con al menos un consumo.")', source)
-        self.assertIn('st.markdown("#### Filtra para seleccionar usuarios.")', source)
+        self.assertIn('st.markdown("#### Filtros del universo")', source)
         self.assertNotIn("Del conjunto a cada usuario", source)
         self.assertNotIn("Unidad de análisis actual", source)
 
