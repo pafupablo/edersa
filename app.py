@@ -966,20 +966,14 @@ elif section == "Intervenciones":
     e.metric("Sin solución", fmt(len(incomplete_unique)), help="Filas únicas de la fuente que no informan una solución o propuesta. Se conservan para revisión y no forman parte del total de intervenciones.")
     st.caption(f"Los KPI corresponden a toda la fuente y excluyen duplicados exactos. Con los filtros actuales quedan {fmt(len(confirmed))} intervenciones vinculadas, correspondientes a {fmt(confirmed.usuario_id.nunique())} usuarios.")
 
-    st.markdown("#### Explorar intervenciones vinculadas")
-    intervention_scope = st.segmented_control(
-        "Universo del resumen",
-        ["Usuarios filtrados", "Toda la fuente"],
-        default="Usuarios filtrados",
-        key="intervention_summary_scope",
-    )
-    scoped_confirmed = confirmed if intervention_scope == "Usuarios filtrados" else confirmed_all
+    st.markdown("#### Intervenciones vinculadas de los usuarios filtrados")
+    st.caption("Esta parte responde siempre a los filtros de usuarios de la barra lateral.")
     filter_a, filter_b = st.columns(2)
     with filter_a:
-        chosen_type = st.multiselect("Solución / propuesta", sorted(scoped_confirmed.solucion.unique()), key="intervention_type")
+        chosen_type = st.multiselect("Solución / propuesta", sorted(confirmed.solucion.unique()), key="intervention_type")
     with filter_b:
-        chosen_state = st.multiselect("Estado de la solución", sorted(scoped_confirmed.estado.unique()), key="intervention_state")
-    explored = scoped_confirmed.copy()
+        chosen_state = st.multiselect("Estado de la solución", sorted(confirmed.estado.unique()), key="intervention_state")
+    explored = confirmed.copy()
     if chosen_type:
         explored = explored.loc[explored.solucion.isin(chosen_type)]
     if chosen_state:
@@ -996,7 +990,7 @@ elif section == "Intervenciones":
     x4.metric("Con fecha válida", f"{fmt(dated_count)} · {fmt(dated_rate, 1)}%", help="Cantidad y proporción de registros cuya fecha puede interpretarse para construir la evolución temporal.")
 
     if explored.empty:
-        st.info("No hay intervenciones vinculadas con esta combinación de universo y filtros.")
+        st.info("No hay intervenciones vinculadas con esta combinación de filtros.")
     else:
         state_counts = explored.groupby("estado", as_index=False).size().rename(columns={"estado": "Estado", "size": "Registros"})
         state_counts["Porcentaje"] = state_counts.Registros / state_counts.Registros.sum() * 100
@@ -1027,7 +1021,7 @@ elif section == "Intervenciones":
 
     linked_tab, pending_tab = st.tabs(["Detalle vinculado", "Vínculos a revisar"])
     with linked_tab:
-        st.caption("La tabla responde al universo y a los filtros del resumen. Solo incluye vínculos confirmados y cuenta una vez los duplicados exactos.")
+        st.caption("La tabla responde a los filtros laterales y a los filtros de solución y estado. Solo incluye vínculos confirmados y cuenta una vez los duplicados exactos.")
         labels = {"fila_fuente": "Fila fuente", "usuario_id": "Usua_ID", "solucion": "Solución / propuesta", "estado": "Estado", "fecha": "Fecha", "fecha_fuente": "Fecha o nota original", "barrio_fuente": "Barrio informado", "criterio": "Criterio del vínculo"}
         shown_events = explored.sort_values("fecha", ascending=False, na_position="last")[list(labels)].rename(columns=labels)
         st.dataframe(shown_events, hide_index=True, width="stretch")
