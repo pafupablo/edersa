@@ -959,9 +959,9 @@ elif section == "Intervenciones":
     incomplete_columns = [column for column in dataset.intervention_incomplete.columns if column not in ("fila_fuente", "registro_id")]
     incomplete_unique = dataset.intervention_incomplete.drop_duplicates(subset=incomplete_columns)
     a, b, c, d, e = st.columns(5)
-    a.metric("Intervenciones", fmt(len(unique_interventions)), help="Registros únicos de toda la fuente que tienen una solución o propuesta informada. Es la suma de vinculadas y pendientes.")
+    a.metric("Intervenciones", fmt(len(unique_interventions)), help="Registros únicos de toda la fuente que tienen una solución o propuesta informada. Es la suma de vinculadas y sin vinculación.")
     b.metric("Vinculadas", fmt(len(confirmed_all)), help="Intervenciones únicas asociadas de forma confirmada a un usuario del padrón. No significa que estén ejecutadas.")
-    c.metric("Pendientes", fmt(len(pending)), help="Intervenciones únicas que todavía no pueden asociarse con seguridad a un usuario. Incluye conflictos, casos probables y registros sin coincidencia o identificadores.")
+    c.metric("Sin vinculación", fmt(len(pending)), help="Intervenciones únicas que no pudieron asociarse de forma confirmada a un usuario. Incluye conflictos, casos probables y registros sin coincidencia o identificadores.")
     d.metric("Ejecutadas", fmt(confirmed_all.estado.eq("Ejecutada").sum()), help="Intervenciones únicas, vinculadas a un usuario y marcadas explícitamente como ejecutadas en la fuente.")
     e.metric("Sin solución", fmt(len(incomplete_unique)), help="Filas únicas de la fuente que no informan una solución o propuesta. Se conservan para revisión y no forman parte del total de intervenciones.")
     st.caption(f"Los KPI corresponden a toda la fuente y excluyen duplicados exactos. Con los filtros actuales quedan {fmt(len(confirmed))} intervenciones vinculadas, correspondientes a {fmt(confirmed.usuario_id.nunique())} usuarios.")
