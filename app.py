@@ -952,13 +952,19 @@ elif section == "Comparar grupos":
     st.info("Comparación descriptiva. El grupo de intervenciones indica ejecución registrada en cualquier fecha, no necesariamente anterior al período consumido. No estima efecto causal; sin ejecución registrada no significa ausencia confirmada de intervención.")
 
 elif section == "Intervenciones":
-    confirmed = interventions.loc[interventions.vinculo.eq("Confirmado") & interventions.usuario_id.isin(filtered.usuario_id) & ~interventions.duplicado_exacto].copy()
-    pending = interventions.loc[~interventions.vinculo.eq("Confirmado")].copy()
-    a, b, d, e = st.columns(4)
-    a.metric("Registros vinculados · selección", fmt(len(confirmed)))
-    b.metric("Usuarios vinculados · selección", fmt(confirmed.usuario_id.nunique()))
-    d.metric("Marcados ejecutados · selección", fmt(confirmed.estado.eq("Ejecutada").sum()))
-    e.metric("Vínculos pendientes · toda la fuente", fmt(len(pending)))
+    unique_interventions = interventions.loc[~interventions.duplicado_exacto].copy()
+    confirmed_all = unique_interventions.loc[unique_interventions.vinculo.eq("Confirmado")].copy()
+    pending = unique_interventions.loc[~unique_interventions.vinculo.eq("Confirmado")].copy()
+    confirmed = confirmed_all.loc[confirmed_all.usuario_id.isin(filtered.usuario_id)].copy()
+    incomplete_columns = [column for column in dataset.intervention_incomplete.columns if column not in ("fila_fuente", "registro_id")]
+    incomplete_unique = dataset.intervention_incomplete.drop_duplicates(subset=incomplete_columns)
+    a, b, c, d, e = st.columns(5)
+    a.metric("Intervenciones", fmt(len(unique_interventions)), help="Registros únicos de toda la fuente que tienen una solución o propuesta informada. Es la suma de vinculadas y pendientes.")
+    b.metric("Vinculadas", fmt(len(confirmed_all)), help="Intervenciones únicas asociadas de forma confirmada a un usuario del padrón. No significa que estén ejecutadas.")
+    c.metric("Pendientes", fmt(len(pending)), help="Intervenciones únicas que todavía no pueden asociarse con seguridad a un usuario. Incluye conflictos, casos probables y registros sin coincidencia o identificadores.")
+    d.metric("Ejecutadas", fmt(confirmed_all.estado.eq("Ejecutada").sum()), help="Intervenciones únicas, vinculadas a un usuario y marcadas explícitamente como ejecutadas en la fuente.")
+    e.metric("Sin solución", fmt(len(incomplete_unique)), help="Filas únicas de la fuente que no informan una solución o propuesta. Se conservan para revisión y no forman parte del total de intervenciones.")
+    st.caption(f"Los KPI corresponden a toda la fuente y excluyen duplicados exactos. Con los filtros actuales quedan {fmt(len(confirmed))} intervenciones vinculadas, correspondientes a {fmt(confirmed.usuario_id.nunique())} usuarios.")
     linked_tab, pending_tab = st.tabs(["Vinculadas a la selección", "Vínculos a revisar"])
     with linked_tab:
         st.caption("Se aplican los filtros de usuarios de la barra lateral. Solo se incluyen vínculos confirmados; los duplicados exactos se cuentan una vez.")
