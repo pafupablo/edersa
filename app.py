@@ -886,8 +886,8 @@ elif section == "Comparar grupos":
     selection_key = f"compare_selection_{group}"
     if selection_key in st.session_state:
         st.session_state[selection_key] = [v for v in st.session_state[selection_key] if v in available_groups]
-    selected_groups = st.multiselect("Grupos a contrastar", available_groups, default=available_groups[:6], max_selections=12, key=selection_key)
-    st.caption("Podés contrastar hasta 12 grupos. Si hay muchos, se proponen inicialmente los seis con más usuarios.")
+    selected_groups = st.multiselect("Grupos a contrastar", available_groups, default=available_groups[:12], max_selections=12, key=selection_key)
+    st.caption("Podés contrastar hasta 12 grupos. Si hay muchos, se proponen inicialmente los doce con más usuarios.")
     compare_users = comparison_users.loc[comparison_users[group].isin(selected_groups)]
     if not selected_groups or not periods:
         st.info("Seleccioná al menos un grupo y un período para comparar sus consumos.")
