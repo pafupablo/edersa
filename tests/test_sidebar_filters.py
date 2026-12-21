@@ -123,8 +123,8 @@ class UserMedianRangeFilterTests(unittest.TestCase):
 class UserDetailTextTests(unittest.TestCase):
     def test_user_detail_uses_requested_titles_and_sticky_section_label(self):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
-        self.assertIn('"Ficha de usuarios": "Caracterización por usuario"', source)
-        self.assertIn('"Ficha de usuarios": "Ficha de usuario"', source)
+        self.assertIn('"Ficha usuarios": "Caracterización por usuario"', source)
+        self.assertIn('"Ficha usuarios": "Ficha usuarios"', source)
         self.assertIn('class="section-sticky"', source)
         self.assertIn('st.caption("Usuarios EdERSA con al menos un consumo.")', source)
         self.assertIn('st.markdown("#### Filtros del universo")', source)

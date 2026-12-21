@@ -314,7 +314,7 @@ all_periods = [pd.Timestamp(p) for p in all_periods]
 
 with st.sidebar:
     st.divider()
-    section = st.radio("Navegación", ["General", "Ficha de usuarios", "Ficha hogares", "Barrios", "Comparar grupos", "Intervenciones", "Encuestas hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
+    section = st.radio("Navegación", ["General", "Ficha usuarios", "Ficha hogares", "Barrios", "Comparar grupos", "Intervenciones", "Encuestas hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
     st.divider()
     st.markdown("#### Selección de encuestas" if section in ("Ficha hogares", "Encuestas hogares") else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
     if st.button("Limpiar filtros", width="stretch"):
@@ -419,10 +419,10 @@ if section == "Barrios":
     render_neighborhoods(dataset, neighborhoods_selected, csv_bytes)
     st.stop()
 
-section_labels = {"General": "General", "Ficha de usuarios": "Ficha de usuario", "Comparar grupos": "Comparar grupos", "Intervenciones": "Intervenciones", "Fuente y metodología": "Fuente y metodología"}
+section_labels = {"General": "General", "Ficha usuarios": "Ficha usuarios", "Comparar grupos": "Comparar grupos", "Intervenciones": "Intervenciones", "Fuente y metodología": "Fuente y metodología"}
 st.markdown(f'<div class="section-sticky">{html.escape(section_labels[section])}</div>', unsafe_allow_html=True)
 st.markdown('<div class="eyebrow">INFORMACIÓN TERRITORIAL Y CONSUMOS</div>', unsafe_allow_html=True)
-st.title({"General": "Una mirada integrada", "Ficha de usuarios": "Caracterización por usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Fuente y metodología": "Conocer la cobertura"}[section])
+st.title({"General": "Una mirada integrada", "Ficha usuarios": "Caracterización por usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Fuente y metodología": "Conocer la cobertura"}[section])
 st.markdown('<p class="intro">Explorá los usuarios registrados, su contexto barrial y sus consumos. Los filtros de la izquierda se aplican a todas las vistas.</p>', unsafe_allow_html=True)
 st.markdown(f'<span class="badge">{html.escape(mode)} · {fmt(len(filtered))} usuarios seleccionados</span>', unsafe_allow_html=True)
 st.caption("Usuarios EdERSA con al menos un consumo.")
@@ -540,7 +540,7 @@ if section == "General":
             evolution_display[column] = evolution_display[column].map(lambda value: fmt(value, 0))
         st.dataframe(evolution_display, hide_index=True, width="stretch")
 
-elif section == "Ficha de usuarios":
+elif section == "Ficha usuarios":
     view = enrich_user_view(filtered, latest_raw, selected_c, raw_selected_c, tenure_snapshot, interventions)
     st.markdown("### Elegí cómo querés trabajar")
     table_mode = st.segmented_control(

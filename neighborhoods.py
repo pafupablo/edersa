@@ -118,7 +118,8 @@ def select_neighborhood_from_chart():
 
 
 def plot(fig, key, height=530, *, on_select="ignore", selection_mode=("points", "box", "lasso")):
-    fig.update_layout(template="plotly_white",height=height,margin=dict(l=8,r=100,t=200,b=40),font=dict(color="#36506B",size=11),paper_bgcolor="white",plot_bgcolor="white",legend=dict(orientation="h",y=1.16,yanchor="bottom",x=0,font=dict(size=10)),legend_title_text="",separators=",.")
+    legend_y = 1 + 24 / max(height - 180, 1)
+    fig.update_layout(template="plotly_white",height=height,margin=dict(l=8,r=100,t=140,b=40,autoexpand=False),font=dict(color="#36506B",size=11),paper_bgcolor="white",plot_bgcolor="white",legend=dict(orientation="h",y=legend_y,yanchor="bottom",x=0,xanchor="left",entrywidth=175,entrywidthmode="pixels",font=dict(size=9)),legend_title_text="",separators=",.")
     return st.plotly_chart(fig,key=key,width="stretch",config={"displaylogo":False},on_select=on_select,selection_mode=selection_mode)
 
 
