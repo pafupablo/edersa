@@ -48,6 +48,9 @@ h1,h2,h3{letter-spacing:-.035em}
 .st-key-user_table_mode [data-testid="stButtonGroup"],.st-key-household_table_mode [data-testid="stButtonGroup"]{gap:12px}
 .st-key-user_table_mode button,.st-key-household_table_mode button{min-height:58px!important;border:2px solid #B7C6D5!important;border-radius:12px!important;font-size:1rem!important;font-weight:750!important;box-shadow:0 2px 7px rgba(30,65,100,.08)}
 .st-key-user_table_mode button:hover,.st-key-household_table_mode button:hover{border-color:#30598F!important;transform:translateY(-1px)}
+.universe-counter{display:flex;align-items:center;justify-content:space-between;gap:18px;background:#EEF5FC;border:1px solid #BDD0E4;border-left:7px solid #30598F;border-radius:12px;padding:13px 17px;margin:10px 0 14px}
+.universe-counter span{color:#536D84;font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.universe-counter strong{color:#234B7B;font-size:1.2rem;line-height:1.2;text-align:right}
 .source-foot{color:#64798B;font-size:.78rem;padding-top:15px;border-top:1px solid #DFE7EF;margin-top:25px}
 @media(max-width:1100px){
  [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]){flex-wrap:wrap}
@@ -595,8 +598,12 @@ elif section == "Ficha usuarios":
     else:
         view = filter_user_median_range(view, median_from, median_to)
     listing = user_listing(view)
-    st.caption(f"{fmt(len(view))} usuarios cumplen el rango de mediana.")
+    total_user_universe = dataset.users.usuario_id.nunique()
     if view.empty:
+        st.markdown(
+            f'<div class="universe-counter"><span>Usuarios en la tabla</span><strong>0 sobre {fmt(total_user_universe)} del universo</strong></div>',
+            unsafe_allow_html=True,
+        )
         st.info("No hay usuarios con una mediana dentro de este rango.")
         st.stop()
     st.caption("Deuda vencida: suma de los tramos mayores a 60 días. Quien no figura en el listado se clasifica Sin deuda. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
@@ -651,6 +658,10 @@ elif section == "Ficha usuarios":
     table_data_hash = str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum())
     columns_signature = "-".join(str(table_options.index(column)) for column in visible_optional_columns)
     listing_export = user_export(view, latest)
+    st.markdown(
+        f'<div class="universe-counter"><span>Usuarios en la tabla</span><strong>{fmt(len(view))} sobre {fmt(total_user_universe)} del universo</strong></div>',
+        unsafe_allow_html=True,
+    )
     if table_mode == "Seleccionar y descargar":
         visible_ids = view.usuario_id.astype(str).tolist()
         valid_ids = set(dataset.users.usuario_id.astype(str))

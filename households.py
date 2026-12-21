@@ -419,11 +419,19 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         selected = container.selectbox(label, ["Todos", *values], key=key)
         if selected != "Todos":
             view = view.loc[view[column].eq(selected)].copy()
-    st.caption(f"{_fmt(len(view))} de {_fmt(len(available_view))} hogares visibles con estos filtros.")
+    total_household_universe = dataset.surveys.records.loc[dataset.surveys.records.residencial, "survey_uuid"].nunique()
     if view.empty:
+        st.markdown(
+            f'<div class="universe-counter"><span>Hogares en la tabla</span><strong>0 sobre {_fmt(total_household_universe)} del universo</strong></div>',
+            unsafe_allow_html=True,
+        )
         st.info("No hay hogares que coincidan con estos filtros.")
         return
     st.markdown("#### Tabla de hogares")
+    st.markdown(
+        f'<div class="universe-counter"><span>Hogares en la tabla</span><strong>{_fmt(len(view))} sobre {_fmt(total_household_universe)} del universo</strong></div>',
+        unsafe_allow_html=True,
+    )
     listing = _household_listing(view)
     styled_listing = _style_household_listing(listing)
     table_config = {
