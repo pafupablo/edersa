@@ -408,11 +408,30 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         "Vulnerab.": st.column_config.TextColumn(width=115),
         "Calefacción": st.column_config.TextColumn(width=92, help="A1–A2: eléctrica sin leña. B1–B2: leña + eléctrica. C1–C2: sólo leña. Los códigos 2 incluyen aire acondicionado."),
     }
-    household_mode = st.radio(
+    st.markdown("### Elegí cómo querés trabajar")
+    household_mode = st.segmented_control(
         "Modo de uso de la tabla",
         ["Ver ficha individual", "Seleccionar y descargar"],
-        horizontal=True,
+        default="Ver ficha individual",
+        required=True,
+        format_func=lambda mode: "👤  Ficha individual" if mode == "Ver ficha individual" else "☑  Seleccionar y descargar",
+        label_visibility="collapsed",
+        width="stretch",
         key="household_table_mode",
+    )
+    mode_is_multiple = household_mode == "Seleccionar y descargar"
+    mode_accent = "#B27D00" if mode_is_multiple else "#30598F"
+    mode_soft = "#FFF7D6" if mode_is_multiple else "#EEF5FC"
+    mode_title = "Selección múltiple de hogares" if mode_is_multiple else "Ficha individual de hogar"
+    mode_description = (
+        "Marcá uno, varios o todos los hogares y descargá únicamente esa selección. La selección se conserva al cambiar filtros."
+        if mode_is_multiple
+        else "Elegí un hogar de la tabla para abrir su ficha completa, con encuesta, vulnerabilidad y vínculos disponibles."
+    )
+    st.markdown(
+        f'<style>.st-key-household_table_mode button[aria-checked="true"]{{background:{mode_accent}!important;border-color:{mode_accent}!important;color:white!important}}</style>'
+        f'<div class="mode-banner" style="--mode-accent:{mode_accent};--mode-soft:{mode_soft}"><h3>{mode_title}</h3><p>{mode_description}</p></div>',
+        unsafe_allow_html=True,
     )
     if household_mode == "Seleccionar y descargar":
         visible_ids = view.survey_uuid.astype(str).tolist()

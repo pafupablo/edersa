@@ -42,6 +42,12 @@ h1,h2,h3{letter-spacing:-.035em}
 [data-testid="stMetricLabel"]{color:#5B6E80;font-size:.82rem}
 [data-testid="stMetricValue"]{font-size:1.9rem}
 [data-testid="stDataFrame"]{border-radius:10px}
+.mode-banner{border:2px solid var(--mode-accent);border-left-width:8px;border-radius:14px;padding:15px 18px;margin:12px 0 18px;background:var(--mode-soft)}
+.mode-banner h3{color:var(--mode-accent);font-size:1.28rem;margin:0 0 4px}
+.mode-banner p{color:#455E73;font-size:.9rem;line-height:1.4;margin:0}
+.st-key-user_table_mode [data-testid="stButtonGroup"],.st-key-household_table_mode [data-testid="stButtonGroup"]{gap:12px}
+.st-key-user_table_mode button,.st-key-household_table_mode button{min-height:58px!important;border:2px solid #B7C6D5!important;border-radius:12px!important;font-size:1rem!important;font-weight:750!important;box-shadow:0 2px 7px rgba(30,65,100,.08)}
+.st-key-user_table_mode button:hover,.st-key-household_table_mode button:hover{border-color:#30598F!important;transform:translateY(-1px)}
 .source-foot{color:#64798B;font-size:.78rem;padding-top:15px;border-top:1px solid #DFE7EF;margin-top:25px}
 @media(max-width:1100px){
  [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]){flex-wrap:wrap}
@@ -620,11 +626,30 @@ elif section == "Ficha de usuarios":
     table_data_hash = str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum())
     columns_signature = "-".join(str(table_options.index(column)) for column in visible_optional_columns)
     listing_export = user_export(view, latest)
-    table_mode = st.radio(
+    st.markdown("### Elegí cómo querés trabajar")
+    table_mode = st.segmented_control(
         "Modo de uso de la tabla",
         ["Ver ficha individual", "Seleccionar y descargar"],
-        horizontal=True,
+        default="Ver ficha individual",
+        required=True,
+        format_func=lambda mode: "👤  Ficha individual" if mode == "Ver ficha individual" else "☑  Seleccionar y descargar",
+        label_visibility="collapsed",
+        width="stretch",
         key="user_table_mode",
+    )
+    mode_is_multiple = table_mode == "Seleccionar y descargar"
+    mode_accent = "#B27D00" if mode_is_multiple else "#30598F"
+    mode_soft = "#FFF7D6" if mode_is_multiple else "#EEF5FC"
+    mode_title = "Selección múltiple de usuarios" if mode_is_multiple else "Ficha individual de usuario"
+    mode_description = (
+        "Marcá uno, varios o todos los usuarios y descargá únicamente esa selección. La selección se conserva al cambiar filtros."
+        if mode_is_multiple
+        else "Elegí un usuario de la tabla para abrir su ficha completa, con consumo, deuda e intervenciones."
+    )
+    st.markdown(
+        f'<style>.st-key-user_table_mode button[aria-checked="true"]{{background:{mode_accent}!important;border-color:{mode_accent}!important;color:white!important}}</style>'
+        f'<div class="mode-banner" style="--mode-accent:{mode_accent};--mode-soft:{mode_soft}"><h3>{mode_title}</h3><p>{mode_description}</p></div>',
+        unsafe_allow_html=True,
     )
     if table_mode == "Seleccionar y descargar":
         visible_ids = view.usuario_id.astype(str).tolist()
