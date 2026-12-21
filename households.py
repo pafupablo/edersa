@@ -11,6 +11,7 @@ from charts import individual_history_chart
 from characterization import render_linked_household
 from interventions import normalized
 from model import label_period
+from selection_state import merge_visible_selection, selection_action, selection_counts
 from surveys import PROBLEMS, yes_no
 
 
@@ -306,6 +307,44 @@ def _chart(fig, key):
     st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
 
 
+def _household_listing(view):
+    return pd.DataFrame({
+        "Encuesta": view.hogar_id,
+        "Barrio": view.barrio_encuesta,
+        "Ubicación": view.ubicacion,
+        "Personas": view.personas_cantidad.round().astype("Int64"),
+        "Vulnerab.": view.vulnerabilidad_grado.map(_general_grade_label),
+        "Calefacción": view.calefaccion_codigo.fillna("Sin clasif."),
+        "Social": view.vulnerabilidad_social.fillna("Sin datos"),
+        "Material": view.vulnerabilidad_materialidad.fillna("Sin datos"),
+        "Económica": view.vulnerabilidad_economica.fillna("Sin datos"),
+        "Prob. eléctr.": view.problemas_electricos_indicador,
+        "Disyuntor": view.disyuntor.map(_disconnector_label),
+        "Tablero": view.tablero_hay.map(_board_label),
+        "Tierra": view.puesta_tierra_hay.map(_yes_no),
+        "Estufa leña": view.estufa_lena.map(_yes_no),
+        "Agua cal. eléct.": view.apply(_water_electric_label, axis=1),
+        "Estufa gas": view.estufa_gas.map(_yes_no),
+        "Aire acond.": view.apply(_air_conditioning_label, axis=1),
+        "Usuario": view.usuario_vinculado.map({True: "Sí", False: "No"}),
+        "Consumo": view.tiene_consumo.map({True: "Sí", False: "No"}),
+        "Interv.": view.tiene_intervenciones.map({True: "Sí", False: "No"}),
+    }).reset_index(drop=True)
+
+
+def _household_export(view):
+    export = _household_listing(view)
+    export.insert(1, "Fecha encuesta", view.fecha_encuesta.map(lambda date: date.strftime("%d/%m/%Y") if pd.notna(date) else "Sin fecha").reset_index(drop=True))
+    return export
+
+
+def _style_household_listing(listing):
+    return listing.style.map(
+        lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "",
+        subset=["Social", "Material", "Económica", "Prob. eléctr."],
+    ).map(_heating_cell_style, subset=["Calefacción"])
+
+
 def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     view = build_household_view(selected_records, dataset.users, dataset.consumption, dataset.interventions)
     st.markdown("""<style>
@@ -359,49 +398,85 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
     if view.empty:
         st.info("No hay hogares que coincidan con estos filtros.")
         return
-    listing = pd.DataFrame({
-        "Encuesta": view.hogar_id,
-        "Barrio": view.barrio_encuesta,
-        "Ubicación": view.ubicacion,
-        "Personas": view.personas_cantidad.round().astype("Int64"),
-        "Vulnerab.": view.vulnerabilidad_grado.map(_general_grade_label),
-        "Calefacción": view.calefaccion_codigo.fillna("Sin clasif."),
-        "Social": view.vulnerabilidad_social.fillna("Sin datos"),
-        "Material": view.vulnerabilidad_materialidad.fillna("Sin datos"),
-        "Económica": view.vulnerabilidad_economica.fillna("Sin datos"),
-        "Prob. eléctr.": view.problemas_electricos_indicador,
-        "Disyuntor": view.disyuntor.map(_disconnector_label),
-        "Tablero": view.tablero_hay.map(_board_label),
-        "Tierra": view.puesta_tierra_hay.map(_yes_no),
-        "Estufa leña": view.estufa_lena.map(_yes_no),
-        "Agua cal. eléct.": view.apply(_water_electric_label, axis=1),
-        "Estufa gas": view.estufa_gas.map(_yes_no),
-        "Aire acond.": view.apply(_air_conditioning_label, axis=1),
-        "Usuario": view.usuario_vinculado.map({True: "Sí", False: "No"}),
-        "Consumo": view.tiene_consumo.map({True: "Sí", False: "No"}),
-        "Interv.": view.tiene_intervenciones.map({True: "Sí", False: "No"}),
-    }).reset_index(drop=True)
+    listing = _household_listing(view)
+    styled_listing = _style_household_listing(listing)
+    table_config = {
+        "Encuesta": st.column_config.TextColumn(width=86, pinned=True),
+        "Barrio": st.column_config.TextColumn(width=165),
+        "Ubicación": st.column_config.TextColumn(width=135),
+        "Personas": st.column_config.NumberColumn(format="%d", width=75),
+        "Vulnerab.": st.column_config.TextColumn(width=115),
+        "Calefacción": st.column_config.TextColumn(width=92, help="A1–A2: eléctrica sin leña. B1–B2: leña + eléctrica. C1–C2: sólo leña. Los códigos 2 incluyen aire acondicionado."),
+    }
+    household_mode = st.radio(
+        "Modo de uso de la tabla",
+        ["Ver ficha individual", "Seleccionar y descargar"],
+        horizontal=True,
+        key="household_table_mode",
+    )
+    if household_mode == "Seleccionar y descargar":
+        visible_ids = view.survey_uuid.astype(str).tolist()
+        valid_ids = set(dataset.surveys.records.loc[dataset.surveys.records.residencial, "survey_uuid"].astype(str))
+        selection_key = "selected_household_ids"
+        selected_ids = set(st.session_state.get(selection_key, [])) & valid_ids
+        version_key = "selected_household_ids_version"
+        action_columns = st.columns([1.35, 1, 1.2, 3])
+        action = None
+        if action_columns[0].button("Todos visibles", key="select_all_visible_households", width="stretch"):
+            action = "all_visible"
+        if action_columns[1].button("Ninguno", key="select_no_households", width="stretch"):
+            action = "none"
+        if action_columns[2].button("Invertir visibles", key="invert_visible_households", width="stretch"):
+            action = "invert_visible"
+        if action:
+            selected_ids = selection_action(selected_ids, visible_ids, action)
+            st.session_state[version_key] = st.session_state.get(version_key, 0) + 1
+        st.session_state[selection_key] = sorted(selected_ids)
+        editable_listing = listing.copy()
+        editable_listing.insert(0, "Elegir", [survey_id in selected_ids for survey_id in visible_ids])
+        editor = st.data_editor(
+            _style_household_listing(editable_listing),
+            hide_index=True,
+            width="stretch",
+            height=440,
+            row_height=28,
+            disabled=list(listing.columns),
+            column_config={
+                "Elegir": st.column_config.CheckboxColumn(width=72, pinned=True, help="Marcá los hogares que querés descargar."),
+                **table_config,
+            },
+            key=f"household_multi_table_{pd.util.hash_pandas_object(view[['survey_uuid']]).sum()}_{st.session_state.get(version_key, 0)}",
+        )
+        checked_ids = {visible_ids[position] for position, checked in enumerate(editor["Elegir"].fillna(False)) if checked}
+        selected_ids = merge_visible_selection(selected_ids, visible_ids, checked_ids)
+        st.session_state[selection_key] = sorted(selected_ids)
+        selected_total, selected_visible, selected_hidden = selection_counts(selected_ids, visible_ids)
+        hidden_note = f" · {_fmt(selected_hidden)} fuera de los filtros actuales" if selected_hidden else ""
+        st.caption(f"{_fmt(selected_total)} hogares seleccionados · {_fmt(selected_visible)} visibles{hidden_note}.")
+        if selected_ids:
+            all_households = build_household_view(dataset.surveys.records, dataset.users, dataset.consumption, dataset.interventions)
+            selected_households = all_households.loc[all_households.survey_uuid.astype(str).isin(selected_ids)].copy()
+            selected_export = _household_export(selected_households)
+        else:
+            selected_export = _household_export(view).iloc[0:0].copy()
+        st.download_button(
+            "Descargar hogares seleccionados · CSV",
+            csv_bytes(selected_export),
+            "edersa_hogares_seleccionados.csv",
+            "text/csv",
+            disabled=selected_export.empty,
+            key="download_selected_households",
+        )
+        return
+
     st.caption("Seleccioná una fila para abrir la ficha. El índice general solo se calcula cuando están disponibles las tres dimensiones.")
-    styled_listing = listing.style.map(
-        lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "",
-        subset=["Social", "Material", "Económica", "Prob. eléctr."],
-    ).map(_heating_cell_style, subset=["Calefacción"])
     event = st.dataframe(
         styled_listing,
         hide_index=True, width="stretch", height=440, row_height=28, on_select="rerun", selection_mode="single-row",
-        column_config={
-            "Encuesta": st.column_config.TextColumn(width=86, pinned=True),
-            "Barrio": st.column_config.TextColumn(width=165),
-            "Ubicación": st.column_config.TextColumn(width=135),
-            "Personas": st.column_config.NumberColumn(format="%d", width=75),
-            "Vulnerab.": st.column_config.TextColumn(width=115),
-            "Calefacción": st.column_config.TextColumn(width=92, help="A1–A2: eléctrica sin leña. B1–B2: leña + eléctrica. C1–C2: sólo leña. Los códigos 2 incluyen aire acondicionado."),
-        },
+        column_config=table_config,
         key="household_table_" + str(pd.util.hash_pandas_object(view[["survey_uuid"]]).sum()),
     )
-    export = listing.copy()
-    export.insert(1, "Fecha encuesta", view.fecha_encuesta.map(lambda date: date.strftime("%d/%m/%Y") if pd.notna(date) else "Sin fecha"))
-    st.download_button("Descargar selección · CSV", csv_bytes(export), "edersa_hogares.csv", "text/csv", key="download_households")
+    st.download_button("Descargar resultados filtrados · CSV", csv_bytes(_household_export(view)), "edersa_hogares.csv", "text/csv", key="download_households")
     selected_index = event.selection.rows[0] if event.selection.rows else 0
     row = view.iloc[selected_index]
 

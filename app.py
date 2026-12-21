@@ -16,6 +16,7 @@ from charts import evolution_chart, individual_history_chart, trend_sparkline_sv
 from characterization import render_characterization, render_linked_household
 from households import render_household_sheet
 from neighborhoods import render_neighborhoods
+from selection_state import merge_visible_selection, selection_action, selection_counts
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
 
@@ -90,6 +91,43 @@ def csv_bytes(frame):
     return safe.to_csv(index=False, sep=";").encode("utf-8-sig")
 
 
+USER_LISTING_COLUMNS = {
+    "usuario_id": "Usua_ID", "nis": "NIS", "deuda_60_mas": "Deuda >60 días",
+    "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana",
+    "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo",
+    "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE",
+    "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas",
+    "ejecuciones_etiquetas": "Intervenciones ejecutadas",
+}
+
+
+def enrich_user_view(users, latest_raw, selected_consumption, raw_consumption, tenure_snapshot, interventions):
+    metrics = latest_raw[["usuario_id", "consumo"]].rename(columns={"consumo": "consumo_ultimo"})
+    view = users.merge(metrics, on="usuario_id", how="left", validate="one_to_one")
+    medians = selected_consumption.groupby("usuario_id").consumo.median()
+    view["mediana_usuario"] = view.usuario_id.map(medians)
+    view["cantidad_consumos"] = view.usuario_id.map(raw_consumption.groupby("usuario_id").size()).fillna(0).astype(int)
+    tenure_by_user = tenure_snapshot.set_index("usuario_id")
+    view["antiguedad_meses"] = view.usuario_id.map(tenure_by_user.antiguedad_meses)
+    view["antiguedad_grupo"] = view.usuario_id.map(tenure_by_user.antiguedad_grupo.astype("object"))
+    executed_events = interventions.loc[interventions.vinculo.eq("Confirmado") & ~interventions.duplicado_exacto & interventions.estado.eq("Ejecutada")]
+    executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
+    view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
+    view["tipo_consumo"] = view.apply(lambda item: consumption_type(item.mediana_usuario, item.consumo_ultimo, item.cantidad_consumos), axis=1)
+    return view
+
+
+def user_listing(view):
+    return view[list(USER_LISTING_COLUMNS)].rename(columns=USER_LISTING_COLUMNS).reset_index(drop=True)
+
+
+def user_export(view, latest_period):
+    export = user_listing(view)
+    export.insert(2, "Fecha de alta", view.fecha_alta.map(lambda value: value.strftime("%d/%m/%Y") if pd.notna(value) else UNKNOWN).reset_index(drop=True))
+    export.insert(3, f"Antigüedad al cierre · {label_period(latest_period)}", view.antiguedad_meses.map(format_tenure).reset_index(drop=True))
+    return export
+
+
 def median_style(value):
     if pd.isna(value):
         return ""
@@ -122,6 +160,22 @@ SIGNAL_COLORS = {
 def signal_style(value):
     color, soft, text_color = SIGNAL_COLORS.get(value, SIGNAL_COLORS[UNKNOWN])
     return f"background-color:{soft};color:{text_color};font-weight:700;border-left:5px solid {color}"
+
+
+def style_user_table(frame, visible_columns):
+    styled = frame.style
+    if "Mediana" in visible_columns:
+        styled = styled.map(median_style, subset=["Mediana"])
+    signal_values = {"Normal": "Consumo normal", "Bajo": "Consumo bajo", "Crítico": "Consumo crítico", "Sin dato": "Sin dato reciente"}
+    for column in ("Suministro", "Consumo"):
+        if column in visible_columns:
+            styled = styled.map(lambda value: signal_style(signal_values.get(value, value)), subset=[column])
+    formatters = {}
+    if "Mediana" in visible_columns:
+        formatters["Mediana"] = lambda value: fmt(value, 0)
+    if "Mediciones" in visible_columns:
+        formatters["Mediciones"] = lambda value: fmt(value, 0)
+    return styled.format(formatters, na_rep="—")
 
 
 def signal_card(label, value):
@@ -481,18 +535,7 @@ if section == "General":
         st.dataframe(evolution_display, hide_index=True, width="stretch")
 
 elif section == "Ficha de usuarios":
-    metrics = latest_raw[["usuario_id", "consumo"]].rename(columns={"consumo": "consumo_ultimo"})
-    view = filtered.merge(metrics, on="usuario_id", how="left", validate="one_to_one")
-    medians = selected_c.groupby("usuario_id").consumo.median()
-    view["mediana_usuario"] = view.usuario_id.map(medians)
-    view["cantidad_consumos"] = view.usuario_id.map(raw_selected_c.groupby("usuario_id").size()).fillna(0).astype(int)
-    tenure_by_user = tenure_snapshot.set_index("usuario_id")
-    view["antiguedad_meses"] = view.usuario_id.map(tenure_by_user.antiguedad_meses)
-    view["antiguedad_grupo"] = view.usuario_id.map(tenure_by_user.antiguedad_grupo.astype("object"))
-    executed_events = interventions.loc[interventions.vinculo.eq("Confirmado") & ~interventions.duplicado_exacto & interventions.estado.eq("Ejecutada")]
-    executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
-    view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
-    view["tipo_consumo"] = view.apply(lambda item:consumption_type(item.mediana_usuario,item.consumo_ultimo,item.cantidad_consumos),axis=1)
+    view = enrich_user_view(filtered, latest_raw, selected_c, raw_selected_c, tenure_snapshot, interventions)
     st.markdown("#### Filtra para seleccionar usuarios.")
     st.caption("Filtrá por la mediana de consumo de cada usuario dentro de la ventana seleccionada. Podés completar uno o ambos límites.")
     median_from_col, median_to_col = st.columns(2)
@@ -520,9 +563,8 @@ elif section == "Ficha de usuarios":
         view = view.iloc[0:0]
     else:
         view = filter_user_median_range(view, median_from, median_to)
-    columns = {"usuario_id": "Usua_ID", "nis": "NIS", "deuda_60_mas": "Deuda >60 días", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana", "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo", "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE", "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas", "ejecuciones_etiquetas": "Intervenciones ejecutadas"}
-    listing = view[list(columns)].rename(columns=columns).reset_index(drop=True)
-    st.caption(f"{fmt(len(view))} usuarios cumplen el rango de mediana. Tocá una celda para ver el dato completo y abrir la ficha de ese usuario.")
+    listing = user_listing(view)
+    st.caption(f"{fmt(len(view))} usuarios cumplen el rango de mediana.")
     if view.empty:
         st.info("No hay usuarios con una mediana dentro de este rango.")
         st.stop()
@@ -558,19 +600,7 @@ elif section == "Ficha de usuarios":
     })
     visible_columns = ["ID", "NIS", *[column for column in table_options if column in visible_optional_columns]]
     visible_listing = table_listing[visible_columns]
-    styled_listing = visible_listing.style
-    if "Mediana" in visible_columns:
-        styled_listing = styled_listing.map(median_style, subset=["Mediana"])
-    table_signal_values = {"Normal": "Consumo normal", "Bajo": "Consumo bajo", "Crítico": "Consumo crítico", "Sin dato": "Sin dato reciente"}
-    for signal_column in ("Suministro", "Consumo"):
-        if signal_column in visible_columns:
-            styled_listing = styled_listing.map(lambda value: signal_style(table_signal_values.get(value, value)), subset=[signal_column])
-    table_formatters = {}
-    if "Mediana" in visible_columns:
-        table_formatters["Mediana"] = lambda value: fmt(value, 0)
-    if "Mediciones" in visible_columns:
-        table_formatters["Mediciones"] = lambda value: fmt(value, 0)
-    styled_listing = styled_listing.format(table_formatters, na_rep="—")
+    styled_listing = style_user_table(visible_listing, visible_columns)
 
     configs = {
         "ID": st.column_config.Column(width=115,pinned=True,help="Identificador del usuario. Permanece visible al desplazarse horizontalmente."),
@@ -589,6 +619,74 @@ elif section == "Ficha de usuarios":
     }
     table_data_hash = str(pd.util.hash_pandas_object(listing[["Usua_ID"]]).sum())
     columns_signature = "-".join(str(table_options.index(column)) for column in visible_optional_columns)
+    listing_export = user_export(view, latest)
+    table_mode = st.radio(
+        "Modo de uso de la tabla",
+        ["Ver ficha individual", "Seleccionar y descargar"],
+        horizontal=True,
+        key="user_table_mode",
+    )
+    if table_mode == "Seleccionar y descargar":
+        visible_ids = view.usuario_id.astype(str).tolist()
+        valid_ids = set(dataset.users.usuario_id.astype(str))
+        selection_key = "selected_user_ids"
+        selected_ids = set(st.session_state.get(selection_key, [])) & valid_ids
+        version_key = "selected_user_ids_version"
+        action_columns = st.columns([1.35, 1, 1.2, 3])
+        action = None
+        if action_columns[0].button("Todos visibles", key="select_all_visible_users", width="stretch"):
+            action = "all_visible"
+        if action_columns[1].button("Ninguno", key="select_no_users", width="stretch"):
+            action = "none"
+        if action_columns[2].button("Invertir visibles", key="invert_visible_users", width="stretch"):
+            action = "invert_visible"
+        if action:
+            selected_ids = selection_action(selected_ids, visible_ids, action)
+            st.session_state[version_key] = st.session_state.get(version_key, 0) + 1
+        st.session_state[selection_key] = sorted(selected_ids)
+        editable_listing = visible_listing.copy()
+        editable_listing.insert(0, "Elegir", [user_id in selected_ids for user_id in visible_ids])
+        editable_styled = style_user_table(editable_listing, visible_columns)
+        editor = st.data_editor(
+            editable_styled,
+            hide_index=True,
+            width="stretch",
+            height=460,
+            row_height=26,
+            disabled=visible_columns,
+            column_config={
+                "Elegir": st.column_config.CheckboxColumn(width=72, pinned=True, help="Marcá los usuarios que querés descargar."),
+                **configs,
+            },
+            key=f"user_multi_table_{columns_signature}_{table_data_hash}_{st.session_state.get(version_key, 0)}",
+        )
+        checked_ids = {visible_ids[position] for position, checked in enumerate(editor["Elegir"].fillna(False)) if checked}
+        selected_ids = merge_visible_selection(selected_ids, visible_ids, checked_ids)
+        st.session_state[selection_key] = sorted(selected_ids)
+        selected_total, selected_visible, selected_hidden = selection_counts(selected_ids, visible_ids)
+        hidden_note = f" · {fmt(selected_hidden)} fuera de los filtros actuales" if selected_hidden else ""
+        st.caption(f"{fmt(selected_total)} usuarios seleccionados · {fmt(selected_visible)} visibles{hidden_note}.")
+        if selected_ids:
+            all_statistical_consumption, _ = evolution_statistics(c, u, periods)
+            all_raw_consumption = c.loc[c.periodo.isin(periods)]
+            all_latest_raw = all_raw_consumption.loc[all_raw_consumption.periodo.eq(latest)] if latest is not None else all_raw_consumption
+            all_tenure = user_tenure_snapshot(u, latest) if latest is not None else u.copy()
+            all_user_view = enrich_user_view(u, all_latest_raw, all_statistical_consumption, all_raw_consumption, all_tenure, interventions)
+            all_user_view = all_user_view.loc[all_user_view.usuario_id.astype(str).isin(selected_ids)].copy()
+            selected_export = user_export(all_user_view, latest)
+        else:
+            selected_export = listing_export.iloc[0:0].copy()
+        st.download_button(
+            "Descargar usuarios seleccionados · CSV",
+            csv_bytes(selected_export),
+            "edersa_usuarios_seleccionados.csv",
+            "text/csv",
+            disabled=selected_export.empty,
+            key="download_selected_users",
+        )
+        st.stop()
+
+    st.caption("Tocá una celda para ver el dato completo y abrir la ficha de ese usuario.")
     event = st.dataframe(
         styled_listing,
         hide_index=True,
@@ -627,10 +725,7 @@ elif section == "Ficha de usuarios":
             st.session_state["last_user_table_cell"] = detail_token
     else:
         st.session_state["last_user_table_cell"] = None
-    listing_export = listing.copy()
-    listing_export.insert(2, "Fecha de alta", view.fecha_alta.map(lambda value: value.strftime("%d/%m/%Y") if pd.notna(value) else UNKNOWN))
-    listing_export.insert(3, f"Antigüedad al cierre · {label_period(latest)}", view.antiguedad_meses.map(format_tenure))
-    st.download_button("Descargar selección · CSV", csv_bytes(listing_export), "edersa_usuarios.csv", "text/csv", key="download_users")
+    st.download_button("Descargar resultados filtrados · CSV", csv_bytes(listing_export), "edersa_usuarios.csv", "text/csv", key="download_users")
     selected_rows = event.selection.rows
     selected_index = selected_rows[0] if selected_rows else selected_cells[0][0] if selected_cells else 0
     default_index = selected_index if selected_index < len(view) else 0

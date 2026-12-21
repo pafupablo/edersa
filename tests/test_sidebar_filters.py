@@ -142,6 +142,13 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertIn("row_height=26", source)
         self.assertNotIn('"Mostrar columnas de programa e intervenciones"', source)
 
+    def test_user_table_has_individual_and_persistent_multiple_modes(self):
+        source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        self.assertIn('["Ver ficha individual", "Seleccionar y descargar"]', source)
+        self.assertIn('"Todos visibles"', source)
+        self.assertIn('"Invertir visibles"', source)
+        self.assertIn('"Descargar usuarios seleccionados · CSV"', source)
+
     def test_uses_household_surveys_name_and_hides_intervention_record_id(self):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
         self.assertIn('"Encuestas hogares"', source)
