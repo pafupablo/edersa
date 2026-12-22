@@ -211,6 +211,18 @@ def render_payments(dataset, users, csv_bytes):
     )
     fig.update_xaxes(range=[0, 100], ticksuffix="%")
     fig.update_traces(hovertemplate="%{y}<br>%{fullData.name}: %{x:.1f}%<extra></extra>")
+    fig.add_scatter(
+        x=[102] * len(plot),
+        y=plot[group_column],
+        mode="text",
+        text=plot.usuarios_facturados.map(lambda value: f"{fmt(value)} casos"),
+        textposition="middle right",
+        textfont=dict(color="#36506B", size=12),
+        hoverinfo="skip",
+        showlegend=False,
+        cliponaxis=False,
+    )
+    fig.update_xaxes(range=[0, 118])
     chart(fig, "payments_group_coverage", height=max(360, 34 * len(plot) + 90))
 
     display = table.rename(columns={
