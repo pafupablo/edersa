@@ -7,6 +7,7 @@ import unicodedata
 import pandas as pd
 from interventions import EMPTY_HEADER, link_interventions, attach_interventions
 from surveys import SurveyDataset, build_surveys
+from payments import build_payments
 
 UNKNOWN = "Sin información"
 NO_BARRIO = "Sin barrio vinculado"
@@ -244,6 +245,7 @@ class Dataset:
     interventions: pd.DataFrame
     intervention_incomplete: pd.DataFrame
     surveys: SurveyDataset
+    payments: pd.DataFrame
 
 
 def build_dataset(raw):
@@ -430,7 +432,15 @@ def build_dataset(raw):
     issues.update(surveys.issues)
     survey_links = surveys.records.loc[surveys.records.residencial & surveys.records.usuario_id.ne("")].groupby("usuario_id").size()
     u["encuestas_vinculadas"] = u.usuario_id.map(survey_links).fillna(0).astype(int)
-    return Dataset(u, c, b, quality, issues, counts, events, incomplete, surveys)
+    payments, invalid_payments = build_payments(raw.get("pagos", []), u.usuario_id)
+    counts["pagos"] = len(payments)
+    issues["Resumen de pagos inválido"] = invalid_payments
+    quality = pd.concat([quality, pd.DataFrame([
+        {"Control": "Usuarios con pagos vinculados", "Cantidad": int(payments.usuario_id.nunique()), "Criterio": "Cruce exacto desde comprobante y ruta; no se usan nombres ni domicilios."},
+        {"Control": "Filas mensuales de pagos", "Cantidad": len(payments), "Criterio": "Una fila por Usua_ID y mes; los comprobantes individuales no se publican."},
+        {"Control": "Filas inválidas del resumen de pagos", "Cantidad": len(invalid_payments), "Criterio": "Identificador, mes o importe inválido, o clave mensual repetida; se excluyen."},
+    ])], ignore_index=True)
+    return Dataset(u, c, b, quality, issues, counts, events, incomplete, surveys, payments)
 
 
 def consumption_summary(consumption, ids, periods):

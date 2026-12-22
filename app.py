@@ -17,6 +17,7 @@ from characterization import render_characterization, render_linked_household
 from households import render_household_sheet
 from neighborhoods import render_neighborhoods
 from selection_state import merge_visible_selection, selection_action, selection_counts
+from payments_view import render_payments
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
 
@@ -294,7 +295,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "automatic-sources-v2-all-neighborhoods")
+        dataset, fetched_at = cached_load(mode, "automatic-sources-v3-payments")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -307,7 +308,7 @@ except Exception:
     st.stop()
 
 if mode == "Actualización automática":
-    st.info(f"Actualización automática cada hora · última salida: {fetched_at} · el DNI se usa solo para el cruce y no se publica. Intervenciones conserva la copia vigente hasta que su archivo permita acceso a la automatización.")
+    st.info(f"Actualización automática cada hora · última salida: {fetched_at} · el DNI se usa solo para el cruce y no se publica. Intervenciones y Pagos conservan sus resúmenes vigentes hasta la próxima actualización específica de esas fuentes.")
 else:
     st.warning(f"Se está usando la copia de respaldo · lectura: {fetched_at}.")
 
@@ -317,7 +318,7 @@ all_periods = [pd.Timestamp(p) for p in all_periods]
 
 with st.sidebar:
     st.divider()
-    section = st.radio("Navegación", ["General", "Ficha usuarios", "Ficha hogares", "Barrios", "Comparar grupos", "Intervenciones", "Encuestas hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
+    section = st.radio("Navegación", ["General", "Ficha usuarios", "Ficha hogares", "Barrios", "Comparar grupos", "Intervenciones", "Pagos", "Encuestas hogares", "Fuente y metodología"], label_visibility="collapsed", key="navigation")
     st.divider()
     st.markdown("#### Selección de encuestas" if section in ("Ficha hogares", "Encuestas hogares") else "#### Selección de barrios" if section == "Barrios" else "#### Selección de usuarios")
     if st.button("Limpiar filtros", width="stretch"):
@@ -422,16 +423,21 @@ if section == "Barrios":
     render_neighborhoods(dataset, neighborhoods_selected, csv_bytes)
     st.stop()
 
-section_labels = {"General": "General", "Ficha usuarios": "Ficha usuarios", "Comparar grupos": "Comparar grupos", "Intervenciones": "Intervenciones", "Fuente y metodología": "Fuente y metodología"}
+section_labels = {"General": "General", "Ficha usuarios": "Ficha usuarios", "Comparar grupos": "Comparar grupos", "Intervenciones": "Intervenciones", "Pagos": "Pagos", "Fuente y metodología": "Fuente y metodología"}
 st.markdown(f'<div class="section-sticky">{html.escape(section_labels[section])}</div>', unsafe_allow_html=True)
 st.markdown('<div class="eyebrow">INFORMACIÓN TERRITORIAL Y CONSUMOS</div>', unsafe_allow_html=True)
-st.title({"General": "Una mirada integrada", "Ficha usuarios": "Caracterización por usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Fuente y metodología": "Conocer la cobertura"}[section])
-st.markdown('<p class="intro">Explorá los usuarios registrados, su contexto barrial y sus consumos. Los filtros de la izquierda se aplican a todas las vistas.</p>', unsafe_allow_html=True)
+st.title({"General": "Una mirada integrada", "Ficha usuarios": "Caracterización por usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Pagos": "Pagos y cobranzas", "Fuente y metodología": "Conocer la cobertura"}[section])
+intro = "Analizá la evolución mensual de los pagos y compará barrios, PASE y otros grupos." if section == "Pagos" else "Explorá los usuarios registrados, su contexto barrial y sus consumos. Los filtros de la izquierda se aplican a todas las vistas."
+st.markdown(f'<p class="intro">{intro}</p>', unsafe_allow_html=True)
 st.markdown(f'<span class="badge">{html.escape(mode)} · {fmt(len(filtered))} usuarios seleccionados</span>', unsafe_allow_html=True)
 st.caption("Usuarios EdERSA con al menos un consumo.")
 
 if section not in ("Fuente y metodología", "Intervenciones") and filtered.empty:
     st.info("No hay usuarios con esta combinación. Modificá los filtros o usá ‘Limpiar filtros’.")
+    st.stop()
+
+if section == "Pagos":
+    render_payments(dataset, filtered, csv_bytes)
     st.stop()
 
 periods = all_periods
@@ -1067,6 +1073,7 @@ else:
     - **Umbral estadístico:** se excluye cada medición de consumo menor a 100 de medias, medianas, percentiles, desvíos, totales y recuentos estadísticos. Los usuarios siguen en el padrón y esos valores se conservan en sus fichas.
     - **Dispersión:** P25–P75 contiene el 50% central; el desvío estándar es muestral y queda sin calcular cuando hay menos de dos mediciones de consumo.
     - **Intervenciones:** se lee únicamente A:L de CARGAR SOLUCIONES ACÁ del Excel de soluciones. Se conservan propuestas, ejecución, negativas y registros sin confirmar. Solo los vínculos confirmados se asignan al usuario.
+    - **Pagos:** se cruzan cobranzas y facturación por el número final del comprobante y la ruta exacta del usuario. Se publica únicamente un resumen por Usua_ID y mes; nombres, domicilios, comprobantes y recibos individuales quedan fuera del tablero. Importe neto = pagos positivos menos ajustes negativos; no representa facturación ni deuda.
     - **Cruces de soluciones:** NIS exacto, Persona/Cuenta y corroboración con barrio. Conflictos y vínculos probables quedan pendientes. Nunca se identifica a un hogar solo por barrio.
     - **Encuestas:** la caracterización incluye todas las encuestas residenciales completas seleccionadas, también las que no tienen vínculo confirmado con el padrón. El vínculo se confirma por NIS o por un DNI único asociado al Usua_ID; identificadores contradictorios, documentos compartidos y barrios diferentes quedan sin asignar. Los DNI no se muestran ni se exportan. Sus filtros territoriales son independientes de los filtros de usuarios.
     - **Vulnerabilidad provisoria:** la ficha de hogares aplica la metodología exploratoria de CISUR: ingresos 50%, dimensión social 25% y materialidad INCALMAT 25%. La salida pública recibe únicamente el nivel económico; no publica ingresos ni gastos del hogar. Si falta alguna dimensión, el indicador general queda sin calcular.
@@ -1076,4 +1083,4 @@ else:
     else:
         st.info("Esta vista usa la copia de respaldo incluida en la publicación.")
 
-st.markdown(f'<div class="source-foot">EdERSA · Explorador de información · Lectura: {html.escape(str(fetched_at))} · Fuentes automáticas con caché de hasta 5 minutos; Intervenciones usa la copia vigente.</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="source-foot">EdERSA · Explorador de información · Lectura: {html.escape(str(fetched_at))} · Fuentes automáticas con caché de hasta 5 minutos; Intervenciones y Pagos usan sus resúmenes vigentes.</div>', unsafe_allow_html=True)

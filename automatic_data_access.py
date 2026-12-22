@@ -10,7 +10,7 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 from openpyxl.utils.cell import column_index_from_string
 
-from data_access import ROOT, SOURCES
+from data_access import ROOT, SOURCES, add_derived_sources
 
 AUTOMATION_PATH = ROOT / "automation.json"
 AUTOMATION = json.loads(AUTOMATION_PATH.read_text(encoding="utf-8")) if AUTOMATION_PATH.exists() else {}
@@ -99,4 +99,4 @@ def load_automatic():
     status = _sheet_csv(output_id, output_tabs.get("status", "actualizacion"))
     metadata = {row[0]: row[1] for row in status[1:] if len(row) >= 2 and row[0]}
     fetched_at = metadata.get("actualizado_utc", "Actualización automática sin fecha")
-    return raw, fetched_at
+    return add_derived_sources(raw), fetched_at

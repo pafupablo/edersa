@@ -159,7 +159,7 @@ class UserDetailTextTests(unittest.TestCase):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
         self.assertIn("len(neighborhoods_selected)", source)
         self.assertIn("len(dataset.neighborhoods)", source)
-        self.assertIn('"automatic-sources-v2-all-neighborhoods"', source)
+        self.assertIn('"automatic-sources-v3-payments"', source)
 
 
 if __name__ == "__main__":
