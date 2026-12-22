@@ -295,7 +295,7 @@ with st.sidebar:
 
 try:
     with st.spinner("Relacionando usuarios, barrios y consumos…"):
-        dataset, fetched_at = cached_load(mode, "automatic-sources-v3-payments")
+        dataset, fetched_at = cached_load(mode, "automatic-sources-v4-bimonthly-billing")
 except DataError as exc:
     source_controls(options, mode)
     st.error(str(exc))
@@ -427,7 +427,7 @@ section_labels = {"General": "General", "Ficha usuarios": "Ficha usuarios", "Com
 st.markdown(f'<div class="section-sticky">{html.escape(section_labels[section])}</div>', unsafe_allow_html=True)
 st.markdown('<div class="eyebrow">INFORMACIÓN TERRITORIAL Y CONSUMOS</div>', unsafe_allow_html=True)
 st.title({"General": "Una mirada integrada", "Ficha usuarios": "Caracterización por usuario", "Comparar grupos": "Caracterizar y comparar", "Intervenciones": "Intervenciones en territorio", "Pagos": "Pagos y cobranzas", "Fuente y metodología": "Conocer la cobertura"}[section])
-intro = "Analizá la evolución mensual de los pagos y compará barrios, PASE y otros grupos." if section == "Pagos" else "Explorá los usuarios registrados, su contexto barrial y sus consumos. Los filtros de la izquierda se aplican a todas las vistas."
+intro = "Analizá la evolución bimestral de los pagos y compará barrios, PASE y otros grupos." if section == "Pagos" else "Explorá los usuarios registrados, su contexto barrial y sus consumos. Los filtros de la izquierda se aplican a todas las vistas."
 st.markdown(f'<p class="intro">{intro}</p>', unsafe_allow_html=True)
 st.markdown(f'<span class="badge">{html.escape(mode)} · {fmt(len(filtered))} usuarios seleccionados</span>', unsafe_allow_html=True)
 st.caption("Usuarios EdERSA con al menos un consumo.")
@@ -1073,7 +1073,7 @@ else:
     - **Umbral estadístico:** se excluye cada medición de consumo menor a 100 de medias, medianas, percentiles, desvíos, totales y recuentos estadísticos. Los usuarios siguen en el padrón y esos valores se conservan en sus fichas.
     - **Dispersión:** P25–P75 contiene el 50% central; el desvío estándar es muestral y queda sin calcular cuando hay menos de dos mediciones de consumo.
     - **Intervenciones:** se lee únicamente A:L de CARGAR SOLUCIONES ACÁ del Excel de soluciones. Se conservan propuestas, ejecución, negativas y registros sin confirmar. Solo los vínculos confirmados se asignan al usuario.
-    - **Pagos:** se cruzan cobranzas y facturación por el número final del comprobante y la ruta exacta del usuario. Se publica únicamente un resumen por Usua_ID y mes; nombres, domicilios, comprobantes y recibos individuales quedan fuera del tablero. Importe neto = pagos positivos menos ajustes negativos; no representa facturación ni deuda.
+    - **Pagos:** se cruzan cobranzas y facturación por el número final del comprobante y la ruta exacta del usuario. Se publica únicamente un resumen por Usua_ID y mes; nombres, domicilios, comprobantes y recibos individuales quedan fuera del tablero. Importe neto = pagos positivos menos ajustes negativos. Facturación pagada = importe aplicado a los comprobantes sobre la facturación positiva emitida; puede haberse pagado después del bimestre de emisión. Las visualizaciones agrupan meses calendario de a dos.
     - **Cruces de soluciones:** NIS exacto, Persona/Cuenta y corroboración con barrio. Conflictos y vínculos probables quedan pendientes. Nunca se identifica a un hogar solo por barrio.
     - **Encuestas:** la caracterización incluye todas las encuestas residenciales completas seleccionadas, también las que no tienen vínculo confirmado con el padrón. El vínculo se confirma por NIS o por un DNI único asociado al Usua_ID; identificadores contradictorios, documentos compartidos y barrios diferentes quedan sin asignar. Los DNI no se muestran ni se exportan. Sus filtros territoriales son independientes de los filtros de usuarios.
     - **Vulnerabilidad provisoria:** la ficha de hogares aplica la metodología exploratoria de CISUR: ingresos 50%, dimensión social 25% y materialidad INCALMAT 25%. La salida pública recibe únicamente el nivel económico; no publica ingresos ni gastos del hogar. Si falta alguna dimensión, el indicador general queda sin calcular.

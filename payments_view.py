@@ -1,4 +1,4 @@
-"""Vista mensual de pagos y comparación territorial."""
+"""Vista bimestral de pagos, facturación y comparación territorial."""
 from __future__ import annotations
 
 import pandas as pd
@@ -33,6 +33,17 @@ def month_label(value):
     return f"{months[value.month - 1]}-{str(value.year)[-2:]}"
 
 
+def bimonth_start(value):
+    value = pd.Timestamp(value)
+    start_month = ((value.month - 1) // 2) * 2 + 1
+    return pd.Timestamp(value.year, start_month, 1)
+
+
+def bimonth_label(value):
+    value = bimonth_start(value)
+    return f"{month_label(value)} / {month_label(value + pd.DateOffset(months=1))}"
+
+
 def chart(fig, key, height=340):
     fig.update_layout(
         template="plotly_white",
@@ -50,23 +61,33 @@ def chart(fig, key, height=340):
     st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
 
 
-def payment_group_table(users, payments, group_column, month):
+def payment_group_table(users, payments, group_column, bimonth):
     base = users[["usuario_id", group_column]].copy()
     base[group_column] = base[group_column].fillna("Sin información").astype(str)
-    selected = payments.loc[payments.mes.eq(month)].copy()
-    combined = base.merge(selected, on="usuario_id", how="left", validate="one_to_one")
-    combined["con_pago"] = combined.importe_positivo.fillna(0).gt(0)
-    grouped = combined.groupby(group_column, dropna=False).agg(
-        usuarios=("usuario_id", "nunique"),
-        usuarios_con_pago=("con_pago", "sum"),
+    source = payments.copy()
+    source["bimestre"] = source.mes.map(bimonth_start)
+    selected = source.loc[source.bimestre.eq(bimonth)].groupby("usuario_id", as_index=False).agg(
+        facturacion=("facturacion", "sum"),
+        facturacion_pagada=("facturacion_pagada", "sum"),
         importe_neto=("importe_neto", "sum"),
         importe_positivo=("importe_positivo", "sum"),
         recibos=("recibos", "sum"),
     )
-    medians = combined.loc[combined.con_pago].groupby(group_column).importe_positivo.median()
-    grouped["mediana_usuario"] = grouped.index.map(medians)
-    grouped["usuarios_sin_pago"] = grouped.usuarios - grouped.usuarios_con_pago
-    grouped["porcentaje_con_pago"] = grouped.usuarios_con_pago.div(grouped.usuarios.where(grouped.usuarios.gt(0))).mul(100)
+    combined = base.merge(selected, on="usuario_id", how="left", validate="one_to_one")
+    combined = combined.loc[combined.facturacion.fillna(0).gt(0)].copy()
+    combined["con_pago"] = combined.facturacion_pagada.fillna(0).gt(0)
+    grouped = combined.groupby(group_column, dropna=False).agg(
+        usuarios_facturados=("usuario_id", "nunique"),
+        usuarios_con_pago=("con_pago", "sum"),
+        facturacion=("facturacion", "sum"),
+        facturacion_pagada=("facturacion_pagada", "sum"),
+        importe_neto=("importe_neto", "sum"),
+        importe_positivo=("importe_positivo", "sum"),
+        recibos=("recibos", "sum"),
+    )
+    grouped["usuarios_sin_pago"] = grouped.usuarios_facturados - grouped.usuarios_con_pago
+    grouped["porcentaje_con_pago"] = grouped.usuarios_con_pago.div(grouped.usuarios_facturados.where(grouped.usuarios_facturados.gt(0))).mul(100)
+    grouped["porcentaje_facturacion_pagada"] = grouped.facturacion_pagada.div(grouped.facturacion.where(grouped.facturacion.gt(0))).mul(100)
     return grouped.reset_index()
 
 
@@ -76,63 +97,72 @@ def render_payments(dataset, users, csv_bytes):
         st.info("No hay pagos vinculados para los usuarios seleccionados.")
         return
 
-    months = sorted(pd.Timestamp(value) for value in payments.mes.unique())
-    default_start = months[max(0, len(months) - 12)]
-    if len(months) > 1:
+    payments["bimestre"] = payments.mes.map(bimonth_start)
+    bimonths = sorted(pd.Timestamp(value) for value in payments.bimestre.unique())
+    default_start = bimonths[max(0, len(bimonths) - 6)]
+    if len(bimonths) > 1:
         start, end = st.select_slider(
-            "Meses de pago",
-            options=months,
-            value=(default_start, months[-1]),
-            format_func=month_label,
-            key="payment_month_window",
+            "Bimestres",
+            options=bimonths,
+            value=(default_start, bimonths[-1]),
+            format_func=bimonth_label,
+            key="payment_bimonth_window",
         )
     else:
-        start = end = months[0]
-        st.caption(f"Mes disponible: {month_label(start)}")
-    selected = payments.loc[payments.mes.between(start, end)].copy()
+        start = end = bimonths[0]
+        st.caption(f"Bimestre disponible: {bimonth_label(start)}")
+    st.caption("Los bimestres se agrupan como ene–feb, mar–abr, may–jun, jul–ago, sep–oct y nov–dic.")
+    selected = payments.loc[payments.bimestre.between(start, end)].copy()
     paying = selected.loc[selected.importe_positivo.gt(0)]
     paying_users = paying.usuario_id.nunique()
     coverage = paying_users / len(users) * 100 if len(users) else 0
+    billed_amount = selected.facturacion.sum()
+    billed_paid = selected.facturacion_pagada.sum()
+    billing_paid_pct = billed_paid / billed_amount * 100 if billed_amount > 0 else float("nan")
 
-    a, b, c, d, e = st.columns(5)
+    a, b, c, d, e, f = st.columns(6)
     a.metric("Usuarios con pago", fmt(paying_users), help="Usuarios seleccionados con al menos un importe positivo en el período.")
     b.metric("Cobertura", f"{fmt(coverage, 1)}%", help="Usuarios con pago sobre el total del universo filtrado.")
-    c.metric("Importe neto", money(selected.importe_neto.sum()), help="Pagos positivos menos ajustes y créditos negativos imputados.")
-    d.metric("Recibos", fmt(selected.recibos.sum()), help="Cantidad de números de recibo distintos dentro de cada usuario y mes.")
-    e.metric("Ajustes", money(selected.ajustes_negativos.sum()), help="Suma de imputaciones negativas. Se muestran separadas de los pagos positivos.")
+    c.metric("Facturación pagada", f"{fmt(billing_paid_pct, 1)}%", help="Importe aplicado a comprobantes sobre facturación positiva emitida en los bimestres seleccionados. El pago puede haberse realizado después de la emisión.")
+    d.metric("Importe neto", money(selected.importe_neto.sum()), help="Pagos positivos menos ajustes y créditos negativos imputados en los bimestres seleccionados.")
+    e.metric("Recibos", fmt(selected.recibos.sum()), help="Cantidad de números de recibo distintos dentro de cada usuario y mes.")
+    f.metric("Ajustes", money(selected.ajustes_negativos.sum()), help="Suma de imputaciones negativas. Se muestran separadas de los pagos positivos.")
 
     st.caption(
-        f"{fmt(paying_users)} de {fmt(len(users))} usuarios filtrados registran pagos positivos entre {month_label(start)} y {month_label(end)}. "
-        "Los importes son imputaciones contables; no equivalen a facturación ni a deuda."
+        f"{fmt(paying_users)} de {fmt(len(users))} usuarios filtrados registran pagos positivos entre {bimonth_label(start)} y {bimonth_label(end)}. "
+        f"De {money(billed_amount)} facturados, {money(billed_paid)} figuran aplicados a esos comprobantes."
     )
 
-    monthly = selected.groupby("mes", as_index=False).agg(
+    user_bimonthly = selected.groupby(["usuario_id", "bimestre"], as_index=False).agg(
         importe_neto=("importe_neto", "sum"),
         importe_positivo=("importe_positivo", "sum"),
-        usuarios=("usuario_id", "nunique"),
         recibos=("recibos", "sum"),
     )
-    # La mediana se calcula entre usuarios con pago positivo en cada mes.
-    medians = paying.groupby("mes").importe_positivo.median()
-    users_by_month = paying.groupby("mes").usuario_id.nunique()
-    monthly["usuarios"] = monthly.mes.map(users_by_month).fillna(0).astype(int)
-    monthly["mediana_usuario"] = monthly.mes.map(medians)
-    monthly["Mes"] = monthly.mes.map(month_label)
+    bimonthly = user_bimonthly.groupby("bimestre", as_index=False).agg(
+        importe_neto=("importe_neto", "sum"),
+        recibos=("recibos", "sum"),
+    )
+    paying_bimonthly = user_bimonthly.loc[user_bimonthly.importe_positivo.gt(0)]
+    users_by_bimonth = paying_bimonthly.groupby("bimestre").usuario_id.nunique()
+    medians = paying_bimonthly.groupby("bimestre").importe_positivo.median()
+    bimonthly["usuarios"] = bimonthly.bimestre.map(users_by_bimonth).fillna(0).astype(int)
+    bimonthly["mediana_usuario"] = bimonthly.bimestre.map(medians)
+    bimonthly["Bimestre"] = bimonthly.bimestre.map(bimonth_label)
 
     left, center, right = st.columns(3)
     with left:
-        st.markdown("#### Importe neto mensual")
-        fig = px.bar(monthly, x="Mes", y="importe_neto", labels={"importe_neto": "Importe neto ($)"}, color_discrete_sequence=[COLORS[0]])
+        st.markdown("#### Importe neto bimestral")
+        fig = px.bar(bimonthly, x="Bimestre", y="importe_neto", labels={"importe_neto": "Importe neto ($)"}, color_discrete_sequence=[COLORS[0]])
         fig.update_traces(hovertemplate="%{x}<br>$ %{y:,.0f}<extra></extra>")
         chart(fig, "payments_monthly_amount")
     with center:
-        st.markdown("#### Usuarios con pago por mes")
-        fig = px.line(monthly, x="Mes", y="usuarios", markers=True, labels={"usuarios": "Usuarios"}, color_discrete_sequence=[COLORS[1]])
+        st.markdown("#### Usuarios con pago por bimestre")
+        fig = px.line(bimonthly, x="Bimestre", y="usuarios", markers=True, labels={"usuarios": "Usuarios"}, color_discrete_sequence=[COLORS[1]])
         fig.update_traces(hovertemplate="%{x}<br>%{y:,.0f} usuarios<extra></extra>")
         chart(fig, "payments_monthly_users")
     with right:
-        st.markdown("#### Pago mediano por usuario")
-        fig = px.line(monthly, x="Mes", y="mediana_usuario", markers=True, labels={"mediana_usuario": "Mediana ($)"}, color_discrete_sequence=[COLORS[2]])
+        st.markdown("#### Pago mediano por usuario y bimestre")
+        fig = px.line(bimonthly, x="Bimestre", y="mediana_usuario", markers=True, labels={"mediana_usuario": "Mediana ($)"}, color_discrete_sequence=[COLORS[2]])
         fig.update_traces(hovertemplate="%{x}<br>$ %{y:,.0f}<extra></extra>")
         chart(fig, "payments_monthly_median")
 
@@ -150,19 +180,23 @@ def render_payments(dataset, users, csv_bytes):
     with control_a:
         dimension = st.selectbox("Agrupar por", list(dimensions), key="payment_group_dimension")
     with control_b:
-        comparison_month = st.selectbox("Mes a comparar", months, index=len(months) - 1, format_func=month_label, key="payment_comparison_month")
+        comparison_bimonth = st.selectbox("Bimestre a comparar", bimonths, index=len(bimonths) - 1, format_func=bimonth_label, key="payment_comparison_bimonth")
     group_column = dimensions[dimension]
-    table = payment_group_table(users, payments, group_column, comparison_month)
-    table = table.sort_values(["porcentaje_con_pago", "usuarios"], ascending=False)
+    table = payment_group_table(users, payments, group_column, comparison_bimonth)
+    table = table.sort_values(["porcentaje_con_pago", "usuarios_facturados"], ascending=False)
+    st.caption("El porcentaje incluye solo usuarios con facturación positiva en el bimestre. ‘Sin pago’ significa que ninguno de esos comprobantes tiene un importe aplicado.")
+    if table.empty:
+        st.info("No hay usuarios con facturación positiva para esta selección y bimestre.")
+        return
 
     plot = table.head(20).copy()
     long = plot.melt(
-        id_vars=[group_column, "usuarios"],
+        id_vars=[group_column, "usuarios_facturados"],
         value_vars=["usuarios_con_pago", "usuarios_sin_pago"],
         var_name="Estado",
         value_name="Cantidad",
     )
-    long["Porcentaje"] = long.Cantidad.div(long.usuarios.where(long.usuarios.gt(0))).mul(100)
+    long["Porcentaje"] = long.Cantidad.div(long.usuarios_facturados.where(long.usuarios_facturados.gt(0))).mul(100)
     long["Estado"] = long.Estado.map({"usuarios_con_pago": "Con pago", "usuarios_sin_pago": "Sin pago"})
     fig = px.bar(
         long,
@@ -181,29 +215,32 @@ def render_payments(dataset, users, csv_bytes):
 
     display = table.rename(columns={
         group_column: dimension,
-        "usuarios": "Usuarios del grupo",
+        "usuarios_facturados": "Usuarios facturados",
         "usuarios_con_pago": "Con pago",
         "porcentaje_con_pago": "% con pago",
+        "facturacion": "Facturación",
+        "facturacion_pagada": "Facturación pagada",
+        "porcentaje_facturacion_pagada": "% facturación pagada",
         "importe_neto": "Importe neto",
         "importe_positivo": "Pagos positivos",
-        "mediana_usuario": "Mediana por usuario",
         "recibos": "Recibos",
-    })[[dimension, "Usuarios del grupo", "Con pago", "% con pago", "Importe neto", "Pagos positivos", "Mediana por usuario", "Recibos"]]
+    })[[dimension, "Usuarios facturados", "Con pago", "% con pago", "Facturación", "Facturación pagada", "% facturación pagada", "Importe neto", "Recibos"]]
     st.dataframe(
         display,
         width="stretch",
         hide_index=True,
         column_config={
             "% con pago": st.column_config.NumberColumn(format="%.1f%%"),
+            "% facturación pagada": st.column_config.NumberColumn(format="%.1f%%"),
+            "Facturación": st.column_config.NumberColumn(format="$ %.0f"),
+            "Facturación pagada": st.column_config.NumberColumn(format="$ %.0f"),
             "Importe neto": st.column_config.NumberColumn(format="$ %.0f"),
-            "Pagos positivos": st.column_config.NumberColumn(format="$ %.0f"),
-            "Mediana por usuario": st.column_config.NumberColumn(format="$ %.0f"),
         },
     )
     st.download_button(
         "Descargar comparación",
         csv_bytes(display),
-        file_name=f"pagos_{dimension.lower().replace(' ', '_')}_{pd.Timestamp(comparison_month):%Y_%m}.csv",
+        file_name=f"pagos_{dimension.lower().replace(' ', '_')}_{pd.Timestamp(comparison_bimonth):%Y_%m}.csv",
         mime="text/csv",
         width="stretch",
     )

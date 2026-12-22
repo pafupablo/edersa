@@ -12,6 +12,9 @@ PAYMENT_HEADER = [
     "Ajustes negativos",
     "Recibos",
     "Imputaciones",
+    "Facturación",
+    "Facturación pagada",
+    "Comprobantes facturados",
 ]
 
 
@@ -25,6 +28,9 @@ def empty_payments():
             "ajustes_negativos",
             "recibos",
             "imputaciones",
+            "facturacion",
+            "facturacion_pagada",
+            "comprobantes_facturados",
         ]
     )
 
@@ -41,7 +47,10 @@ def build_payments(rows, valid_user_ids):
     source = pd.DataFrame(values, columns=headers)
     source["Usua_ID"] = source["Usua_ID"].fillna("").astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
     source["Mes"] = pd.to_datetime(source["Mes"], errors="coerce").dt.to_period("M").dt.to_timestamp()
-    numeric = ["Importe neto", "Importe positivo", "Ajustes negativos", "Recibos", "Imputaciones"]
+    numeric = [
+        "Importe neto", "Importe positivo", "Ajustes negativos", "Recibos", "Imputaciones",
+        "Facturación", "Facturación pagada", "Comprobantes facturados",
+    ]
     for column in numeric:
         source[column] = pd.to_numeric(source[column], errors="coerce")
     invalid = source.loc[
@@ -61,7 +70,10 @@ def build_payments(rows, valid_user_ids):
             "Ajustes negativos": "ajustes_negativos",
             "Recibos": "recibos",
             "Imputaciones": "imputaciones",
+            "Facturación": "facturacion",
+            "Facturación pagada": "facturacion_pagada",
+            "Comprobantes facturados": "comprobantes_facturados",
         }
     )
-    clean[["recibos", "imputaciones"]] = clean[["recibos", "imputaciones"]].astype(int)
+    clean[["recibos", "imputaciones", "comprobantes_facturados"]] = clean[["recibos", "imputaciones", "comprobantes_facturados"]].astype(int)
     return clean.sort_values(["mes", "usuario_id"]).reset_index(drop=True), invalid
