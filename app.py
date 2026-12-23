@@ -17,7 +17,7 @@ from characterization import render_characterization, render_linked_household
 from households import render_household_sheet
 from neighborhoods import render_neighborhoods
 from selection_state import merge_visible_selection, selection_action, selection_counts
-from payments_view import render_payments
+from payments_view import bimonth_label, bimonth_start, payment_group_table, render_payments
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
 
@@ -917,6 +917,68 @@ elif section == "Comparar grupos":
         fig.update_layout(showlegend=False, yaxis={"categoryorder":"array", "categoryarray":selected_groups[::-1]})
         chart(fig, "group_debt_average", height=max(300, len(selected_groups)*42+90), top_margin=20)
         st.caption("Media calculada solo entre usuarios con saldo positivo de 60 días o más. Incluye los tramos 60-90, 90-120, 120-270 y +270; no incluye deuda reciente ni Subtotal I. El cursor muestra los denominadores de cada grupo.")
+
+        st.markdown("#### Pagos por grupo")
+        payment_source = dataset.payments.loc[dataset.payments.usuario_id.isin(compare_users.usuario_id)].copy()
+        if payment_source.empty:
+            st.info("No hay información de pagos para los grupos seleccionados.")
+        else:
+            payment_source["bimestre"] = payment_source.mes.map(bimonth_start)
+            payment_periods = sorted(pd.Timestamp(value) for value in payment_source.bimestre.unique())
+            payment_period = st.selectbox("Bimestre de pagos", payment_periods, index=len(payment_periods)-1, format_func=bimonth_label, key=f"compare_payment_period_{group}")
+            payment_stats = payment_group_table(compare_users, dataset.payments, group, payment_period)
+            payment_stats = payment_stats.loc[payment_stats[group].isin(selected_groups)].copy()
+            if payment_stats.empty:
+                st.info("No hay usuarios con facturación positiva en ese bimestre para los grupos elegidos.")
+            else:
+                payment_stats["orden"] = pd.Categorical(payment_stats[group], categories=selected_groups, ordered=True)
+                payment_stats = payment_stats.sort_values("orden").drop(columns="orden")
+                for source_column, target_column in (
+                    ("usuarios_pago_total", "% Pago total"),
+                    ("usuarios_pago_parcial", "% Pago parcial"),
+                    ("usuarios_sin_pago", "% Sin pago"),
+                ):
+                    payment_stats[target_column] = payment_stats[source_column].div(payment_stats.usuarios_facturados.where(payment_stats.usuarios_facturados.gt(0))).mul(100)
+                payment_long = payment_stats.melt(
+                    id_vars=[group, "usuarios_facturados"],
+                    value_vars=["% Pago total", "% Pago parcial", "% Sin pago"],
+                    var_name="Situación de pago",
+                    value_name="Porcentaje",
+                )
+                payment_long["Situación de pago"] = payment_long["Situación de pago"].str.removeprefix("% ")
+                fig = px.bar(
+                    payment_long,
+                    y=group,
+                    x="Porcentaje",
+                    color="Situación de pago",
+                    orientation="h",
+                    barmode="stack",
+                    color_discrete_map={"Pago total":"#2E7D32", "Pago parcial":"#EBAE00", "Sin pago":"#D13C42"},
+                    category_orders={group:selected_groups[::-1]},
+                    labels={group:chosen, "Porcentaje":"% de usuarios"},
+                )
+                fig.update_xaxes(range=[0,118], ticksuffix="%")
+                fig.update_traces(hovertemplate="%{y}<br>%{fullData.name}: %{x:.1f}%<extra></extra>")
+                fig.add_scatter(x=[102]*len(payment_stats), y=payment_stats[group], mode="text", text=payment_stats.usuarios_facturados.map(lambda value:f"{fmt(value)} casos"), textposition="middle right", textfont=dict(color="#36506B",size=12), hoverinfo="skip", showlegend=False, cliponaxis=False)
+                chart(fig, "compare_group_payment_status", height=max(320,len(payment_stats)*42+100), top_margin=55)
+
+                coverage = payment_stats[[group,"porcentaje_con_pago","porcentaje_facturacion_pagada"]].rename(columns={"porcentaje_con_pago":"Usuarios que pagan","porcentaje_facturacion_pagada":"Facturación pagada"})
+                coverage_long = coverage.melt(id_vars=group,var_name="Indicador",value_name="Porcentaje")
+                fig = px.bar(coverage_long,y=group,x="Porcentaje",color="Indicador",orientation="h",barmode="group",color_discrete_map={"Usuarios que pagan":"#008DB8","Facturación pagada":"#6E86AF"},category_orders={group:selected_groups[::-1]},labels={group:chosen,"Porcentaje":"Porcentaje"},text="Porcentaje")
+                fig.update_xaxes(ticksuffix="%")
+                fig.update_traces(texttemplate="%{text:.1f}%",textposition="outside",cliponaxis=False,hovertemplate="%{y}<br>%{fullData.name}: %{x:.1f}%<extra></extra>")
+                chart(fig,"compare_group_payment_coverage",height=max(320,len(payment_stats)*52+100),top_margin=55)
+
+                payment_display = payment_stats.rename(columns={group:chosen,"usuarios_facturados":"Usuarios facturados","usuarios_pago_total":"Pago total","usuarios_pago_parcial":"Pago parcial","usuarios_sin_pago":"Sin pago","porcentaje_con_pago":"% usuarios que pagan","facturacion":"Facturación","facturacion_pagada":"Facturación pagada · $","porcentaje_facturacion_pagada":"% facturación pagada","importe_neto":"Importe neto","recibos":"Recibos"})
+                payment_display = payment_display[[chosen,"Usuarios facturados","Pago total","Pago parcial","Sin pago","% usuarios que pagan","Facturación","Facturación pagada · $","% facturación pagada","Importe neto","Recibos"]]
+                for column in ("Facturación","Facturación pagada · $","Importe neto"):
+                    payment_display[column] = payment_display[column].map(lambda value:f"$ {fmt(value,0)}")
+                for column in ("% usuarios que pagan","% facturación pagada"):
+                    payment_display[column] = payment_display[column].map(lambda value:f"{fmt(value,1)}%")
+                with st.expander("Ver tabla comparativa de pagos"):
+                    st.dataframe(payment_display,hide_index=True,width="stretch")
+                st.caption("Base: usuarios con facturación positiva en el bimestre. Pago total cubre 100% o más; pago parcial cubre más de 0% y menos de 100%; sin pago no registra importe aplicado.")
+
         st.markdown("#### Evolución del consumo de cada grupo")
         metric = st.radio("Estadístico de la evolución", ["Mediana", "Media"], horizontal=True, key="compare_metric")
         metric_col = "mediana" if metric == "Mediana" else "media"
