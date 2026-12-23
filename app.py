@@ -106,7 +106,7 @@ def csv_bytes(frame):
 
 USER_LISTING_COLUMNS = {
     "usuario_id": "Usua_ID", "nis": "NIS", "deuda_60_mas": "Deuda >60 días",
-    "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana",
+    "estado_deuda": "Situación de deuda", "estado_suministro": "Estado del suministro", "mediana_usuario": "Mediana",
     "cantidad_consumos": "Mediciones de consumo", "tipo_consumo": "Tipo de consumo",
     "barrio": "Barrio", "localidad": "Localidad", "tipo_pase": "Tipo PASE",
     "programa_grupo": "Programa", "intervencion_tipos": "Soluciones registradas",
@@ -183,7 +183,7 @@ def style_user_table(frame, visible_columns):
     if "Mediana" in visible_columns:
         styled = styled.map(median_style, subset=["Mediana"])
     signal_values = {"Normal": "Consumo normal", "Bajo": "Consumo bajo", "Crítico": "Consumo crítico", "Sin dato": "Sin dato reciente"}
-    for column in ("Suministro", "Consumo"):
+    for column in ("Situación de deuda", "Suministro", "Consumo"):
         if column in visible_columns:
             styled = styled.map(lambda value: signal_style(signal_values.get(value, value)), subset=[column])
     formatters = {}
@@ -619,7 +619,7 @@ elif section == "Ficha usuarios":
         st.info("No hay usuarios con una mediana dentro de este rango.")
         st.stop()
     st.caption("Situación de deuda: Al día sin deuda vencida; Recuperable de 1 a 90 días; Moroso de más de 90 a 270; Crónico con más de 270 días y servicio; Difícil recupero con más de 270 días y suministro cortado o suspendido; Sin datos cuando no hay información de deuda. En plan de pago requiere una marca explícita en la fuente.")
-    table_options = ["Deuda +60", "Suministro", "Mediana", "Mediciones", "Consumo", "Barrio", "Localidad", "PASE", "Programa", "Soluciones", "Ejecutadas"]
+    table_options = ["Situación de deuda", "Deuda +60", "Suministro", "Mediana", "Mediciones", "Consumo", "Barrio", "Localidad", "PASE", "Programa", "Soluciones", "Ejecutadas"]
     with st.popover(
         "Columnas visibles",
         icon=":material/view_column:",
@@ -636,6 +636,7 @@ elif section == "Ficha usuarios":
     table_listing = pd.DataFrame({
         "ID": listing["Usua_ID"],
         "NIS": listing["NIS"],
+        "Situación de deuda": listing["Situación de deuda"],
         "Deuda +60": listing["Deuda >60 días"].map(debt_in_thousands),
         "Suministro": listing["Estado del suministro"].map(short_supply),
         "Mediana": listing["Mediana"],
@@ -655,6 +656,7 @@ elif section == "Ficha usuarios":
     configs = {
         "ID": st.column_config.Column(width=115,pinned=True,help="Identificador del usuario. Permanece visible al desplazarse horizontalmente."),
         "NIS": st.column_config.Column(width=82,pinned=True,help="Número de identificación del suministro. Permanece visible al desplazarse horizontalmente."),
+        "Situación de deuda": st.column_config.TextColumn(width=125,help="Clasificación según antigüedad de la deuda, plan de pago y estado del suministro."),
         "Deuda +60": st.column_config.NumberColumn(width=85,help="Importe vencido de más de 60 días expresado en miles. Tocá la celda para ver el valor completo.",format="%.0f mil"),
         "Suministro": st.column_config.TextColumn(width=88),
         "Mediana": st.column_config.NumberColumn(width=70,help="Mediana de consumos ≥100 en la ventana seleccionada.",format="%.0f"),
@@ -752,7 +754,7 @@ elif section == "Ficha usuarios":
         selected_cell_row, selected_cell_column = selected_cells[0]
         detail_row = listing.iloc[selected_cell_row]
         detail_source = {
-            "ID": "Usua_ID", "NIS": "NIS", "Deuda +60": "Deuda >60 días", "Suministro": "Estado del suministro",
+            "ID": "Usua_ID", "NIS": "NIS", "Situación de deuda": "Situación de deuda", "Deuda +60": "Deuda >60 días", "Suministro": "Estado del suministro",
             "Mediana": "Mediana", "Mediciones": "Mediciones de consumo", "Consumo": "Tipo de consumo",
             "Barrio": "Barrio", "Localidad": "Localidad", "PASE": "Tipo PASE", "Programa": "Programa",
             "Soluciones": "Soluciones registradas", "Ejecutadas": "Intervenciones ejecutadas",

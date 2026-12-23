@@ -137,6 +137,8 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertIn('st.checkbox(column, value=True', source)
         self.assertIn("pinned=True", source)
         self.assertIn('format="%.0f mil"', source)
+        self.assertIn('"Situación de deuda": listing["Situación de deuda"]', source)
+        self.assertIn('"Situación de deuda": st.column_config.TextColumn', source)
         self.assertIn('selection_mode=["single-row", "single-cell"]', source)
         self.assertIn("height=460", source)
         self.assertIn("row_height=26", source)
