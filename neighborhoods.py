@@ -129,7 +129,7 @@ def neighborhood_comparison_chart(visible):
     visible = visible.copy()
     visible["etiqueta"] = [f"{html.escape(str(row.barrio))} ({html.escape(str(row.renabap))})<br>{html.escape(str(row.localidad))}" for row in visible.itertuples()]
     fig = make_subplots(rows=1,cols=3,shared_yaxes=True,horizontal_spacing=.06,
-                        subplot_titles=("Tipo de consumo", "Acceso al servicio", "Estado financiero"))
+                        subplot_titles=("Tipo de consumo", "Acceso al servicio", "Situación de deuda"))
     fig.update_annotations(font_size=12)
     categories = [
         ("usuarios_estadistica_grafico","Consumo ≥100","#2E7D32"),
@@ -223,12 +223,12 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     b.metric("Incidencia",fmt(debtors / registered * 100 if registered else float("nan"),2)+"%" if registered else "Sin base",help="Porcentaje de usuarios con deuda sobre el total de usuarios registrados en los barrios seleccionados.")
     c.metric("Media +60",fmt(debt_mean,2),help="Importe vencido promedio por usuario con saldo positivo de 60 días o más. Se suman los saldos positivos de 60-90, 90-120, 120-270 y +270 días y se dividen por la cantidad de usuarios con deuda +60. No incluye deuda reciente ni Subtotal I.")
     d.metric("Difícil recupero",fmt(difficult),help="Más de 270 días de deuda y suministro cortado o suspendido.")
-    st.caption("Estado financiero: Al día sin deuda vencida; Recuperable de 1 a 90 días; Moroso de más de 90 a 270; Crónico con más de 270 días y servicio; Difícil recupero con más de 270 días y suministro cortado o suspendido; Sin datos cuando no hay información de deuda.")
+    st.caption("Situación de deuda: Al día sin deuda vencida; Recuperable de 1 a 90 días; Moroso de más de 90 a 270; Crónico con más de 270 días y servicio; Difícil recupero con más de 270 días y suministro cortado o suspendido; Sin datos cuando no hay información de deuda.")
     a,b = st.columns(2)
     connected_debtors = int(table.deudores_conectados.sum())
     a.metric("Conectados con deuda",fmt(connected_debtors),help="Usuarios con deuda cuyo estado de suministro es CONE (Conectado).")
     b.metric("Otro estado con deuda",fmt(debtors-connected_debtors),help="Usuarios con deuda cuyo suministro no está Conectado. Engloba Aviso de corte (AVIS), Suspendido (SUSP), Corte (CORT) y cualquier otro código no definido.")
-    st.markdown("#### Usuarios por estado financiero")
+    st.markdown("#### Usuarios por situación de deuda")
     a,b,c,d = st.columns(4)
     a.metric("Al día",fmt(table.financieros_al_dia.sum()))
     b.metric("En plan",fmt(table.financieros_plan_pago.sum()),help="Requiere una marca explícita de plan de pago en la fuente.")
@@ -239,8 +239,8 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     b.metric("Difícil recupero",fmt(difficult),help="Más de 270 días, cortado o suspendido.")
     c.metric("Sin datos",fmt(table.financieros_sin_datos.sum()),help="No hay información de deuda suficiente para clasificar.")
 
-    st.markdown("### Consumo, acceso y estado financiero, barrio por barrio")
-    st.caption("Una fila por barrio: los tres paneles van de 0 a 100%. A la izquierda, tipos de consumo entre usuarios registrados; en el centro, acceso al servicio sobre familias estimadas; y a la derecha, estado financiero entre usuarios registrados. Las etiquetas dentro de las barras muestran porcentajes; al final de cada fila figura el total de Usuarios EdERSA del barrio.")
+    st.markdown("### Consumo, acceso y situación de deuda, barrio por barrio")
+    st.caption("Una fila por barrio: los tres paneles van de 0 a 100%. A la izquierda, tipos de consumo entre usuarios registrados; en el centro, acceso al servicio sobre familias estimadas; y a la derecha, situación de deuda entre usuarios registrados. Las etiquetas dentro de las barras muestran porcentajes; al final de cada fila figura el total de Usuarios EdERSA del barrio.")
     order = st.radio("Ordenar barrios por",["Casos a revisar","Usuarios con deuda","% de usuarios con servicio","Viviendas sin servicio estimadas","Usuarios registrados"],horizontal=True,key="barrio_ranking",help="Usuarios registrados = Usua_ID únicos del padrón vinculados al barrio, tengan o no consumo o deuda. El porcentaje con servicio compara esos usuarios con las viviendas estimadas del barrio y se limita a 100%.")
     direction = st.radio("Sentido del orden",["Mayor a menor","Menor a mayor"],horizontal=True,key="barrio_ranking_direction")
     sort_column = {"Casos a revisar":"posibles_irregulares","Usuarios con deuda":"usuarios_con_deuda","% de usuarios con servicio":"cobertura_servicio_pct","Viviendas sin servicio estimadas":"sin_medidor_estimado","Usuarios registrados":"usuarios_registrados"}[order]
@@ -290,7 +290,7 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
         a,b = st.columns(2)
         a.metric("Conectados con deuda",fmt(row.deudores_conectados),help="Usuarios con deuda cuyo estado de suministro es CONE (Conectado).")
         b.metric("Otro estado con deuda",fmt(row.deudores_otro_suministro),help="Usuarios con deuda cuyo suministro no está Conectado. Engloba Aviso de corte (AVIS), Suspendido (SUSP), Corte (CORT) y cualquier otro código no definido.")
-        st.markdown("##### Usuarios por estado financiero")
+        st.markdown("##### Usuarios por situación de deuda")
         a,b,c,d = st.columns(4)
         a.metric("Al día",fmt(row.financieros_al_dia))
         b.metric("En plan",fmt(row.financieros_plan_pago))
@@ -306,7 +306,9 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     st.markdown("### Tabla completa de barrios")
     st.caption(f"Se muestran los {fmt(len(export))} barrios de la selección. La descarga contiene estas mismas {fmt(len(export))} filas.")
     table_height = min(38 + 35 * (len(export) + 1), 600)
-    st.dataframe(export,hide_index=True,width="stretch",height=table_height,column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Servicio registrado · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Media de importe vencido +60 días":st.column_config.NumberColumn(format="%.2f")})
+    display_export = export.copy()
+    display_export["Media de importe vencido +60 días"] = display_export["Media de importe vencido +60 días"].map(lambda value: f"$ {fmt(value, 2)}" if pd.notna(value) else "—")
+    st.dataframe(display_export,hide_index=True,width="stretch",height=table_height,column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Servicio registrado · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Media de importe vencido +60 días":st.column_config.TextColumn()})
     st.download_button("Descargar indicadores por barrio · CSV",csv_bytes(export),"edersa_indicadores_barrios.csv","text/csv")
     cases = scoped.loc[scoped.posible_irregularidad].copy()
     with st.expander("Ver usuarios que cumplen el criterio de revisión"):

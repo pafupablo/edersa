@@ -47,5 +47,8 @@ def test_payment_group_table_uses_only_billed_users_as_denominator():
     result = payment_group_table(users, payments, "tipo_pase", pd.Timestamp("2026-01-01")).set_index("tipo_pase")
     assert result.loc["BLANDO", "usuarios_facturados"] == 2
     assert result.loc["BLANDO", "usuarios_con_pago"] == 1
+    assert result.loc["BLANDO", "usuarios_pago_total"] == 0
+    assert result.loc["BLANDO", "usuarios_pago_parcial"] == 1
+    assert result.loc["BLANDO", "usuarios_sin_pago"] == 1
     assert result.loc["BLANDO", "porcentaje_con_pago"] == 50
     assert "DURO" not in result.index

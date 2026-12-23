@@ -75,17 +75,23 @@ def payment_group_table(users, payments, group_column, bimonth):
     )
     combined = base.merge(selected, on="usuario_id", how="left", validate="one_to_one")
     combined = combined.loc[combined.facturacion.fillna(0).gt(0)].copy()
-    combined["con_pago"] = combined.facturacion_pagada.fillna(0).gt(0)
+    paid = combined.facturacion_pagada.fillna(0).clip(lower=0)
+    combined["pago_total"] = paid.ge(combined.facturacion)
+    combined["pago_parcial"] = paid.gt(0) & paid.lt(combined.facturacion)
+    combined["sin_pago"] = paid.le(0)
+    combined["con_pago"] = combined.pago_total | combined.pago_parcial
     grouped = combined.groupby(group_column, dropna=False).agg(
         usuarios_facturados=("usuario_id", "nunique"),
         usuarios_con_pago=("con_pago", "sum"),
+        usuarios_pago_total=("pago_total", "sum"),
+        usuarios_pago_parcial=("pago_parcial", "sum"),
+        usuarios_sin_pago=("sin_pago", "sum"),
         facturacion=("facturacion", "sum"),
         facturacion_pagada=("facturacion_pagada", "sum"),
         importe_neto=("importe_neto", "sum"),
         importe_positivo=("importe_positivo", "sum"),
         recibos=("recibos", "sum"),
     )
-    grouped["usuarios_sin_pago"] = grouped.usuarios_facturados - grouped.usuarios_con_pago
     grouped["porcentaje_con_pago"] = grouped.usuarios_con_pago.div(grouped.usuarios_facturados.where(grouped.usuarios_facturados.gt(0))).mul(100)
     grouped["porcentaje_facturacion_pagada"] = grouped.facturacion_pagada.div(grouped.facturacion.where(grouped.facturacion.gt(0))).mul(100)
     return grouped.reset_index()
@@ -113,23 +119,27 @@ def render_payments(dataset, users, csv_bytes):
         st.caption(f"Bimestre disponible: {bimonth_label(start)}")
     st.caption("Los bimestres se agrupan como ene–feb, mar–abr, may–jun, jul–ago, sep–oct y nov–dic.")
     selected = payments.loc[payments.bimestre.between(start, end)].copy()
-    paying = selected.loc[selected.importe_positivo.gt(0)]
-    paying_users = paying.usuario_id.nunique()
-    coverage = paying_users / len(users) * 100 if len(users) else 0
+    user_window = selected.groupby("usuario_id", as_index=False).agg(
+        facturacion=("facturacion", "sum"),
+        facturacion_pagada=("facturacion_pagada", "sum"),
+    )
+    billed_users = user_window.loc[user_window.facturacion.gt(0)]
+    paying_users = billed_users.loc[billed_users.facturacion_pagada.gt(0), "usuario_id"].nunique()
+    coverage = paying_users / len(billed_users) * 100 if len(billed_users) else float("nan")
     billed_amount = selected.facturacion.sum()
     billed_paid = selected.facturacion_pagada.sum()
     billing_paid_pct = billed_paid / billed_amount * 100 if billed_amount > 0 else float("nan")
 
     a, b, c, d, e, f = st.columns(6)
     a.metric("Usuarios con pago", fmt(paying_users), help="Usuarios seleccionados con al menos un importe positivo en el período.")
-    b.metric("Cobertura", f"{fmt(coverage, 1)}%", help="Usuarios con pago sobre el total del universo filtrado.")
+    b.metric("% usuarios que pagan", f"{fmt(coverage, 1)}%", help="Usuarios con algún importe aplicado sobre el total de usuarios con facturación positiva en los bimestres seleccionados.")
     c.metric("Facturación pagada", f"{fmt(billing_paid_pct, 1)}%", help="Importe aplicado a comprobantes sobre facturación positiva emitida en los bimestres seleccionados. El pago puede haberse realizado después de la emisión.")
     d.metric("Importe neto", money(selected.importe_neto.sum()), help="Pagos positivos menos ajustes y créditos negativos imputados en los bimestres seleccionados.")
     e.metric("Recibos", fmt(selected.recibos.sum()), help="Cantidad de números de recibo distintos dentro de cada usuario y mes.")
     f.metric("Ajustes", money(selected.ajustes_negativos.sum()), help="Suma de imputaciones negativas. Se muestran separadas de los pagos positivos.")
 
     st.caption(
-        f"{fmt(paying_users)} de {fmt(len(users))} usuarios filtrados registran pagos positivos entre {bimonth_label(start)} y {bimonth_label(end)}. "
+        f"{fmt(paying_users)} de {fmt(len(billed_users))} usuarios con facturación positiva registran algún pago aplicado entre {bimonth_label(start)} y {bimonth_label(end)}. "
         f"De {money(billed_amount)} facturados, {money(billed_paid)} figuran aplicados a esos comprobantes."
     )
 
@@ -174,7 +184,7 @@ def render_payments(dataset, users, csv_bytes):
         "Programa": "programa_grupo",
         "Departamento": "departamento",
         "Estado del suministro": "estado_suministro",
-        "Estado financiero": "estado_deuda",
+        "Situación de deuda": "estado_deuda",
     }
     control_a, control_b = st.columns([2, 1])
     with control_a:
@@ -184,7 +194,7 @@ def render_payments(dataset, users, csv_bytes):
     group_column = dimensions[dimension]
     table = payment_group_table(users, payments, group_column, comparison_bimonth)
     table = table.sort_values(["porcentaje_con_pago", "usuarios_facturados"], ascending=False)
-    st.caption("El porcentaje incluye solo usuarios con facturación positiva en el bimestre. ‘Sin pago’ significa que ninguno de esos comprobantes tiene un importe aplicado.")
+    st.caption("Los porcentajes incluyen solo usuarios con facturación positiva en el bimestre. Pago total = 100% o más cubierto; pago parcial = más de 0% y menos de 100%; sin pago = ningún importe aplicado.")
     if table.empty:
         st.info("No hay usuarios con facturación positiva para esta selección y bimestre.")
         return
@@ -192,12 +202,12 @@ def render_payments(dataset, users, csv_bytes):
     plot = table.head(20).copy()
     long = plot.melt(
         id_vars=[group_column, "usuarios_facturados"],
-        value_vars=["usuarios_con_pago", "usuarios_sin_pago"],
+        value_vars=["usuarios_pago_total", "usuarios_pago_parcial", "usuarios_sin_pago"],
         var_name="Estado",
         value_name="Cantidad",
     )
     long["Porcentaje"] = long.Cantidad.div(long.usuarios_facturados.where(long.usuarios_facturados.gt(0))).mul(100)
-    long["Estado"] = long.Estado.map({"usuarios_con_pago": "Con pago", "usuarios_sin_pago": "Sin pago"})
+    long["Estado"] = long.Estado.map({"usuarios_pago_total": "Pago total", "usuarios_pago_parcial": "Pago parcial", "usuarios_sin_pago": "Sin pago"})
     fig = px.bar(
         long,
         y=group_column,
@@ -205,7 +215,7 @@ def render_payments(dataset, users, csv_bytes):
         color="Estado",
         orientation="h",
         barmode="stack",
-        color_discrete_map={"Con pago": "#EBAE00", "Sin pago": "#30598F"},
+        color_discrete_map={"Pago total": "#2E7D32", "Pago parcial": "#EBAE00", "Sin pago": "#30598F"},
         labels={group_column: "", "Porcentaje": "% de usuarios"},
         category_orders={group_column: list(reversed(plot[group_column].tolist()))},
     )
@@ -229,6 +239,9 @@ def render_payments(dataset, users, csv_bytes):
         group_column: dimension,
         "usuarios_facturados": "Usuarios facturados",
         "usuarios_con_pago": "Con pago",
+        "usuarios_pago_total": "Pago total",
+        "usuarios_pago_parcial": "Pago parcial",
+        "usuarios_sin_pago": "Sin pago",
         "porcentaje_con_pago": "% con pago",
         "facturacion": "Facturación",
         "facturacion_pagada": "Facturación pagada",
@@ -236,17 +249,20 @@ def render_payments(dataset, users, csv_bytes):
         "importe_neto": "Importe neto",
         "importe_positivo": "Pagos positivos",
         "recibos": "Recibos",
-    })[[dimension, "Usuarios facturados", "Con pago", "% con pago", "Facturación", "Facturación pagada", "% facturación pagada", "Importe neto", "Recibos"]]
+    })[[dimension, "Usuarios facturados", "Pago total", "Pago parcial", "Sin pago", "Con pago", "% con pago", "Facturación", "Facturación pagada", "% facturación pagada", "Importe neto", "Recibos"]]
+    display_table = display.copy()
+    for column in ("Facturación", "Facturación pagada", "Importe neto"):
+        display_table[column] = display_table[column].map(lambda value: f"$ {fmt(value, 0)}")
     st.dataframe(
-        display,
+        display_table,
         width="stretch",
         hide_index=True,
         column_config={
             "% con pago": st.column_config.NumberColumn(format="%.1f%%"),
             "% facturación pagada": st.column_config.NumberColumn(format="%.1f%%"),
-            "Facturación": st.column_config.NumberColumn(format="$ %.0f"),
-            "Facturación pagada": st.column_config.NumberColumn(format="$ %.0f"),
-            "Importe neto": st.column_config.NumberColumn(format="$ %.0f"),
+            "Facturación": st.column_config.TextColumn(),
+            "Facturación pagada": st.column_config.TextColumn(),
+            "Importe neto": st.column_config.TextColumn(),
         },
     )
     st.download_button(

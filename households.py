@@ -342,7 +342,7 @@ def _style_household_listing(listing):
     return listing.style.map(
         lambda value: "background-color:#FDE2E2;color:#8D1E2B;font-weight:700" if value in ("Alto", "Crítico") else "background-color:#FFF1BF;color:#725000;font-weight:700" if value == "Medio" else "",
         subset=["Social", "Material", "Económica", "Prob. eléctr."],
-    ).map(_heating_cell_style, subset=["Calefacción"])
+    ).map(_heating_cell_style, subset=["Calefacción"]).set_properties(**{"text-align": "center"}).set_table_styles([{"selector": "th", "props": [("text-align", "center")]}])
 
 
 def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):

@@ -42,7 +42,7 @@ class PaseFilterTests(unittest.TestCase):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
         self.assertIn('multiselect_filter("PASE", "tipo_pase"', source)
         self.assertIn('multiselect_filter("Estado del suministro", "estado_suministro")', source)
-        self.assertIn('multiselect_filter("Estado financiero", "estado_deuda"', source)
+        self.assertIn('multiselect_filter("Situación de deuda", "estado_deuda"', source)
         self.assertNotIn('multiselect_filter("PASE del barrio", "pase_barrio")', source)
         self.assertNotIn('multiselect_filter("Tipo PASE del barrio", "tipo_pase")', source)
         self.assertNotIn('multiselect_filter("Categoría · código", "categoria")', source)
@@ -69,7 +69,7 @@ class SidebarFilterIconTests(unittest.TestCase):
         for label, icon in {
             "Barrio RENABAP": "🏠",
             "Estado del suministro": "⚡",
-            "Estado financiero": "💵",
+            "Situación de deuda": "💵",
             "Encuesta de hogar vinculada": "📋",
             "Registro de gas": "🔥",
             "Buscar Usua_ID o NIS": "🔎",
@@ -88,7 +88,7 @@ class ComparisonGroupTests(unittest.TestCase):
             "Barrio RENABAP": "barrio_etiqueta",
             "Tipo PASE del barrio": "tipo_pase",
             "Estado del suministro": "estado_suministro",
-            "Estado financiero": "estado_deuda",
+            "Situación de deuda": "estado_deuda",
             "Encuesta de hogar vinculada": "encuesta_vinculada_grupo",
             "Programa · 300 / No 300": "programa_grupo",
             "Ejecución de intervenciones · cualquier fecha": "intervencion_grupo",

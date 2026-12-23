@@ -43,6 +43,9 @@ h1,h2,h3{letter-spacing:-.035em}
 [data-testid="stMetricLabel"]{color:#5B6E80;font-size:.82rem}
 [data-testid="stMetricValue"]{font-size:1.9rem}
 [data-testid="stDataFrame"]{border-radius:10px}
+[data-testid="stDataFrame"] [role="columnheader"],[data-testid="stDataEditor"] [role="columnheader"]{justify-content:center;text-align:center}
+[data-testid="stDataFrame"] [role="gridcell"],[data-testid="stDataEditor"] [role="gridcell"]{justify-content:center;text-align:center}
+[data-testid="stDataFrame"] [role="gridcell"]>div,[data-testid="stDataEditor"] [role="gridcell"]>div{justify-content:center;text-align:center;width:100%}
 .mode-banner{border:2px solid var(--mode-accent);border-left-width:8px;border-radius:14px;padding:15px 18px;margin:12px 0 18px;background:var(--mode-soft)}
 .mode-banner h3{color:var(--mode-accent);font-size:1.28rem;margin:0 0 4px}
 .mode-banner p{color:#455E73;font-size:.9rem;line-height:1.4;margin:0}
@@ -68,7 +71,7 @@ FILTER_ICONS = {
     "Barrio RENABAP": "🏠",
     "Barrio de la encuesta": "🏠",
     "Estado del suministro": "⚡",
-    "Estado financiero": "💵",
+    "Situación de deuda": "💵",
     "Encuesta de hogar vinculada": "📋",
     "Programa": "🎯",
     "Ejecución registrada · cualquier fecha": "🛠️",
@@ -188,7 +191,7 @@ def style_user_table(frame, visible_columns):
         formatters["Mediana"] = lambda value: fmt(value, 0)
     if "Mediciones" in visible_columns:
         formatters["Mediciones"] = lambda value: fmt(value, 0)
-    return styled.format(formatters, na_rep="—")
+    return styled.format(formatters, na_rep="—").set_properties(**{"text-align": "center"}).set_table_styles([{"selector": "th", "props": [("text-align", "center")]}])
 
 
 def signal_card(label, value):
@@ -390,7 +393,7 @@ with st.sidebar:
         multiselect_filter("Barrio RENABAP", "barrio_etiqueta", format_func=barrio_renabap_label)
         multiselect_filter("PASE", "tipo_pase", format_func=pase_filter_label)
         multiselect_filter("Estado del suministro", "estado_suministro")
-        multiselect_filter("Estado financiero", "estado_deuda", order=FINANCIAL_STATUS_ORDER)
+        multiselect_filter("Situación de deuda", "estado_deuda", order=FINANCIAL_STATUS_ORDER)
         survey_status = st.selectbox(
             filter_label("Encuesta de hogar vinculada"),
             ["Todos", "Sí", "No"],
@@ -615,7 +618,7 @@ elif section == "Ficha usuarios":
         )
         st.info("No hay usuarios con una mediana dentro de este rango.")
         st.stop()
-    st.caption("Estado financiero: Al día sin deuda vencida; Recuperable de 1 a 90 días; Moroso de más de 90 a 270; Crónico con más de 270 días y servicio; Difícil recupero con más de 270 días y suministro cortado o suspendido; Sin datos cuando no hay información de deuda. En plan de pago requiere una marca explícita en la fuente.")
+    st.caption("Situación de deuda: Al día sin deuda vencida; Recuperable de 1 a 90 días; Moroso de más de 90 a 270; Crónico con más de 270 días y servicio; Difícil recupero con más de 270 días y suministro cortado o suspendido; Sin datos cuando no hay información de deuda. En plan de pago requiere una marca explícita en la fuente.")
     table_options = ["Deuda +60", "Suministro", "Mediana", "Mediciones", "Consumo", "Barrio", "Localidad", "PASE", "Programa", "Soluciones", "Ejecutadas"]
     with st.popover(
         "Columnas visibles",
@@ -808,8 +811,8 @@ elif section == "Ficha usuarios":
     st.markdown("#### Deuda")
     debt_state_col, debt_col, aging_col, receipts_col = st.columns(4)
     with debt_state_col:
-        signal_card("Estado financiero", row.estado_deuda)
-    debt_col.metric("Deuda vencida · >60 días", fmt(row.deuda_60_mas, 2), help="Suma neta de los tramos vencidos desde 60 días. No incluye deuda reciente ni Subtotal I.")
+        signal_card("Situación de deuda", row.estado_deuda)
+    debt_col.metric("Deuda vencida · >60 días", f"$ {fmt(row.deuda_60_mas, 2)}", help="Suma neta de los tramos vencidos desde 60 días. No incluye deuda reciente ni Subtotal I.")
     aging_value = f"{fmt(row.deuda_90_mas_pct, 2)}%" if row.tiene_deuda and pd.notna(row.deuda_90_mas_pct) else "No aplica"
     aging_col.metric("Deuda con 90 días o más", aging_value, help="Porcentaje del saldo positivo vencido que está en los tramos de 90 días o más. Los créditos o ajustes negativos no reducen esta proporción.")
     receipts_col.metric("Comprobantes adeudados", fmt(row.comp_deuda) if pd.notna(row.comp_deuda) else "Sin información", help="Cantidad informada en la columna Comp deuda. No se estima a partir de los tramos de antigüedad.")
@@ -823,7 +826,7 @@ elif section == "Ficha usuarios":
             ("Vencido más de 270 días",row.deuda_270_mas),
         ],columns=["Antigüedad","Importe"])
         debt_detail["Proporción del saldo positivo"] = debt_detail.Importe.clip(lower=0).div(row.deuda_positiva_bruta if row.deuda_positiva_bruta > 0 else float("nan")).mul(100)
-        debt_detail["Importe"] = debt_detail.Importe.map(lambda value: fmt(value,2))
+        debt_detail["Importe"] = debt_detail.Importe.map(lambda value: f"$ {fmt(value,2)}")
         debt_detail["Proporción del saldo positivo"] = debt_detail["Proporción del saldo positivo"].map(lambda value: f"{fmt(value, 2)}%" if pd.notna(value) else "No aplica")
         with st.expander("Ver composición por antigüedad"):
             st.dataframe(debt_detail,hide_index=True,width="stretch")
@@ -880,7 +883,7 @@ elif section == "Comparar grupos":
         "Tipo PASE del barrio": "tipo_pase",
         "PASE del barrio": "pase_barrio",
         "Estado del suministro": "estado_suministro",
-        "Estado financiero": "estado_deuda",
+        "Situación de deuda": "estado_deuda",
         "Encuesta de hogar vinculada": "encuesta_vinculada_grupo",
         "Programa · 300 / No 300": "programa_grupo",
         "Ejecución de intervenciones · cualquier fecha": "intervencion_grupo",

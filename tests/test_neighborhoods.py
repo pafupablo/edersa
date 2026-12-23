@@ -92,7 +92,7 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         self.assertEqual(missing_trace.marker.color, "#30598F")
         self.assertEqual(list(connected_trace.text), [50.0])
         self.assertEqual(list(missing_trace.text), [50.0])
-        self.assertIn("Estado financiero", [annotation.text for annotation in figure.layout.annotations])
+        self.assertIn("Situación de deuda", [annotation.text for annotation in figure.layout.annotations])
         self.assertIn("Usuarios<br>EdERSA", [annotation.text for annotation in figure.layout.annotations])
         self.assertIn("5", [annotation.text for annotation in figure.layout.annotations])
 
