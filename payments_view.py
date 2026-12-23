@@ -221,7 +221,7 @@ def render_payments(dataset, users, csv_bytes):
         color="Estado",
         orientation="h",
         barmode="stack",
-        color_discrete_map={"Pago total": "#2E7D32", "Pago parcial": "#EBAE00", "Sin pago": "#30598F"},
+        color_discrete_map={"Pago total": "#2E7D32", "Pago parcial": "#EBAE00", "Sin pago": "#D13C42"},
         labels={group_column: "", "Porcentaje": "% de usuarios"},
         category_orders={group_column: list(reversed(plot[group_column].tolist()))},
     )
