@@ -9,7 +9,7 @@ import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
 from automatic_data_access import automatic_available, load_automatic
-from model import DataError, UNKNOWN, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, FINANCIAL_STATUS_ORDER, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
 from sidebar_filters import barrio_renabap_label, filter_household_survey_status, filter_user_median_range, pase_filter_label
 from user_table import debt_in_thousands, short_barrio, short_consumption, short_pase, short_solutions, short_supply
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
@@ -154,10 +154,13 @@ SIGNAL_COLORS = {
     "Suspendido": ("#E46F1A", "#FDE8D7", "#8A3B00"),
     "Corte": ("#D13C42", "#FDE2E2", "#8D1E2B"),
     "Con deuda": ("#D13C42", "#FDE2E2", "#8D1E2B"),
-    "Sin deuda": ("#2E7D32", "#DFF3E4", "#1F5B31"),
-    "Deuda reciente": ("#EBAE00", "#FFF1BF", "#725000"),
-    "Deuda vencida": ("#E46F1A", "#FDE8D7", "#8A3B00"),
-    "Incobrable +270": ("#A51E35", "#F8DDE2", "#741326"),
+    "Al día": ("#2E7D32", "#DFF3E4", "#1F5B31"),
+    "En plan de pago": ("#2C7A9B", "#DCEFF5", "#174B61"),
+    "Recuperable": ("#EBAE00", "#FFF1BF", "#725000"),
+    "Moroso": ("#E46F1A", "#FDE8D7", "#8A3B00"),
+    "Crónico": ("#D13C42", "#FDE2E2", "#8D1E2B"),
+    "Difícil recupero": ("#7A1730", "#F3D8DF", "#551020"),
+    "Sin datos": ("#7A8793", "#E9EEF2", "#4B5965"),
     "Consumo normal": ("#2E7D32", "#DFF3E4", "#1F5B31"),
     "Consumo bajo": ("#EBAE00", "#FFF1BF", "#725000"),
     "Consumo crítico": ("#D13C42", "#FDE2E2", "#8D1E2B"),
@@ -387,7 +390,7 @@ with st.sidebar:
         multiselect_filter("Barrio RENABAP", "barrio_etiqueta", format_func=barrio_renabap_label)
         multiselect_filter("PASE", "tipo_pase", format_func=pase_filter_label)
         multiselect_filter("Estado del suministro", "estado_suministro")
-        multiselect_filter("Estado financiero", "estado_deuda", order=["Sin deuda", "Deuda reciente", "Deuda vencida", "Incobrable +270"])
+        multiselect_filter("Estado financiero", "estado_deuda", order=FINANCIAL_STATUS_ORDER)
         survey_status = st.selectbox(
             filter_label("Encuesta de hogar vinculada"),
             ["Todos", "Sí", "No"],
@@ -612,7 +615,7 @@ elif section == "Ficha usuarios":
         )
         st.info("No hay usuarios con una mediana dentro de este rango.")
         st.stop()
-    st.caption("Deuda vencida: suma de los tramos mayores a 60 días. Quien no figura en el listado se clasifica Sin deuda. Suministro: verde = conectado, amarillo = aviso, naranja = suspendido y rojo = corte. Consumo: verde = último valor normal (≥100), amarillo = bajo (<100), rojo = mediana o último valor >1000; gris = sin dato reciente o sin historial.")
+    st.caption("Estado financiero: Al día sin deuda vencida; Recuperable de 1 a 90 días; Moroso de más de 90 a 270; Crónico con más de 270 días y servicio; Difícil recupero con más de 270 días y suministro cortado o suspendido; Sin datos cuando no hay información de deuda. En plan de pago requiere una marca explícita en la fuente.")
     table_options = ["Deuda +60", "Suministro", "Mediana", "Mediciones", "Consumo", "Barrio", "Localidad", "PASE", "Programa", "Soluciones", "Ejecutadas"]
     with st.popover(
         "Columnas visibles",
@@ -805,7 +808,7 @@ elif section == "Ficha usuarios":
     st.markdown("#### Deuda")
     debt_state_col, debt_col, aging_col, receipts_col = st.columns(4)
     with debt_state_col:
-        signal_card("Estado de deuda", row.estado_deuda)
+        signal_card("Estado financiero", row.estado_deuda)
     debt_col.metric("Deuda vencida · >60 días", fmt(row.deuda_60_mas, 2), help="Suma neta de los tramos vencidos desde 60 días. No incluye deuda reciente ni Subtotal I.")
     aging_value = f"{fmt(row.deuda_90_mas_pct, 2)}%" if row.tiene_deuda and pd.notna(row.deuda_90_mas_pct) else "No aplica"
     aging_col.metric("Deuda con 90 días o más", aging_value, help="Porcentaje del saldo positivo vencido que está en los tramos de 90 días o más. Los créditos o ajustes negativos no reducen esta proporción.")

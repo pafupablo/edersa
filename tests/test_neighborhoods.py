@@ -8,11 +8,11 @@ from neighborhoods import neighborhood_chart_dimensions, neighborhood_comparison
 def sample_neighborhood_data():
     users = pd.DataFrame(
         [
-            {"usuario_id": "critico", "nis": "1", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 150, "estado_deuda": "Incobrable +270", "estado_suministro": "Conectado"},
-            {"usuario_id": "limite", "nis": "2", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 50, "estado_deuda": "Deuda vencida", "estado_suministro": "Suspendido"},
-            {"usuario_id": "bajo", "nis": "3", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 0, "estado_deuda": "Deuda reciente", "estado_suministro": "Corte"},
-            {"usuario_id": "sin_historial", "nis": "4", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": False, "deuda_60_mas": 0, "estado_deuda": "Sin deuda", "estado_suministro": "Sin información"},
-            {"usuario_id": "sin_dato_reciente", "nis": "5", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 0, "estado_deuda": "Deuda reciente", "estado_suministro": "Aviso de corte"},
+            {"usuario_id": "critico", "nis": "1", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 150, "estado_deuda": "Crónico", "estado_suministro": "Conectado"},
+            {"usuario_id": "limite", "nis": "2", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 50, "estado_deuda": "Moroso", "estado_suministro": "Suspendido"},
+            {"usuario_id": "bajo", "nis": "3", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 0, "estado_deuda": "Recuperable", "estado_suministro": "Corte"},
+            {"usuario_id": "sin_historial", "nis": "4", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": False, "deuda_60_mas": 0, "estado_deuda": "Sin datos", "estado_suministro": "Sin información"},
+            {"usuario_id": "sin_dato_reciente", "nis": "5", "renabap": "R1", "barrio": "Barrio Uno", "localidad": "Localidad", "deuda_fuente_disponible": True, "deuda_60_mas": 0, "estado_deuda": "Al día", "estado_suministro": "Aviso de corte"},
         ]
     )
     consumption = pd.DataFrame(
@@ -59,20 +59,21 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         self.assertEqual(row[chart_categories].sum(), row.usuarios_registrados)
         self.assertEqual(row.usuarios_registrados, 5)
         self.assertEqual(row.usuarios_con_dato_deuda, 5)
-        self.assertEqual(row.usuarios_con_deuda, 4)
+        self.assertEqual(row.usuarios_con_deuda, 3)
         self.assertEqual(row.deuda_total, 200)
         self.assertEqual(row.usuarios_deuda_60_mas, 2)
         self.assertEqual(row.deuda_media_60_mas, 100)
-        self.assertEqual(row.usuarios_sin_deuda, 1)
-        self.assertEqual(row.incidencia_deuda_pct, 80)
+        self.assertEqual(row.incidencia_deuda_pct, 60)
         self.assertEqual(row.cobertura_servicio_pct, 50)
-        self.assertEqual(row.deudas_incobrables, 1)
-        self.assertEqual(row.deudas_vencidas, 1)
-        self.assertEqual(row.deudas_recientes, 2)
+        self.assertEqual(row.financieros_al_dia, 1)
+        self.assertEqual(row.financieros_recuperables, 1)
+        self.assertEqual(row.financieros_morosos, 1)
+        self.assertEqual(row.financieros_cronicos, 1)
+        self.assertEqual(row.financieros_sin_datos, 1)
         self.assertEqual(row.deudores_conectados, 1)
         self.assertEqual(row.deudores_suspendidos, 1)
-        self.assertEqual(row.deudores_aviso_corte, 1)
-        self.assertEqual(row.deudores_otro_suministro, 3)
+        self.assertEqual(row.deudores_aviso_corte, 0)
+        self.assertEqual(row.deudores_otro_suministro, 2)
 
     def test_chart_shows_critical_users_in_red(self):
         table, _, _ = neighborhood_indicators(self.users, self.consumption, self.neighborhoods)
@@ -82,8 +83,8 @@ class NeighborhoodCriticalUsersTests(unittest.TestCase):
         critical_trace = next(trace for trace in figure.data if trace.name == "Crítico · mediana >1.000")
         self.assertEqual(critical_trace.marker.color, "#D13C42")
         self.assertEqual(list(critical_trace.text), [20.0])
-        financial_trace = next(trace for trace in figure.data if trace.name == "Incobrable +270")
-        self.assertEqual(financial_trace.marker.color, "#A51E35")
+        financial_trace = next(trace for trace in figure.data if trace.name == "Crónico")
+        self.assertEqual(financial_trace.marker.color, "#D13C42")
         self.assertEqual(list(financial_trace.text), [20.0])
         connected_trace = next(trace for trace in figure.data if trace.name == "Con servicio registrado")
         missing_trace = next(trace for trace in figure.data if trace.name == "Sin medidor · estimación")

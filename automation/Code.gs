@@ -14,7 +14,7 @@ const SURVEY_SAFE_FIELDS = [
   '_id','_uuid','_submission_time','start','end','barrio_nombre','manzana','lote','vivienda_n','terreno_tipo','edificacion_tipo','encuesta_responde','edificacion_propiedad','viviendas_cantidad','familias_cantidad','personas_cantidad','personas_mayores_edad_cantidad','personas_menores_edad_cantidad','numero_cliente_edersa','superficie_construida','ambientes_totales','ambientes_dormir','bano_hay','bano_descarga_agua','cocina_hay','vivienda_piso_material','vivienda_pared_material','vivienda_techo_exterior_material','vivienda_techo_interior_material','vivienda_techo_interior_material/Riesgo_de_derrumbe','vivienda_estado_general','vivienda_aberturas_filtraciones','vivienda_ventanas_material','pilar_hay','tablero_hay','puesta_tierra_hay','cortes_electricidad','tienen_cables_a_la_vista','existen_corto_circuitos_sobrecarga','falta_electricidad_en_algunas_partes_casa','principio_incendio_prob_electr','dano_electrodomestico_prob_electr','descarga_electrica_personas','estufa_gas','estufa_lena','aire_acondicionado_hay','aire_acondicionado_cantidad','calefactor_electrico_cantidad','energia_calefaccion_agua','energia_calefaccion_agua/Electricidad','energia_calefaccion_agua/Gas','energia_calefaccion_agua/Leña','energia_cocina','energia_cocina/Electricidad','energia_cocina/Gas','energia_cocina/Leña','termotanque_electrico_hay','termotanque_gas_hay','ducha_electrica','electrodependiente','acceso_servicios','acceso_servicios/Agua_de_red','acceso_servicios/Cloaca_pública','acceso_servicios/Gas_de_red','acceso_servicios/Red_eléctrica'
 ];
 const PEOPLE_SAFE_FIELDS = ['genero','edad_encuesta','_submission__uuid','_submission__id','datos_encuestado_hay','nivel_educativo_alcanzado'];
-const DEBT_FIELDS = ['usuario id','Estado','Vdo 30 días','Vdo 30-60','Vdo 60-90','Vdo 90-120','Vdo 120-270','Vdo 270 días','Subtotal II'];
+const DEBT_FIELDS = ['usuario id','Estado','Plan de pago','Vdo 30 días','Vdo 30-60','Vdo 60-90','Vdo 90-120','Vdo 120-270','Vdo 270 días','Subtotal II'];
 
 function setupAutomation() {
   const props = PropertiesService.getScriptProperties();
@@ -49,7 +49,11 @@ function refreshAutomation() {
       ['Usua_ID','Alta'],
       {'Usua_ID': ['Id usuario','Usuario ID','usuario_id']}
     ));
-    writeTab(output, 'deuda', selectColumns(readSource(CONFIG.debt), DEBT_FIELDS));
+    writeTab(output, 'deuda', selectColumns(
+      readSource(CONFIG.debt),
+      DEBT_FIELDS,
+      {'Plan de pago': ['Tiene plan de pago','En plan de pago','Plan pago']}
+    ));
     const receipts = readSourceOptional(CONFIG.receipts);
     if (receipts.length) writeTab(output, 'deuda_comprobantes', selectColumns(receipts, ['Id usuario','Comp deuda']));
     writeTab(output, 'encuestas', buildSurveyOutput(surveys));

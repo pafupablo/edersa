@@ -40,6 +40,16 @@ DEBT_STATUS_LABELS = {
     "CORT": "Corte",
     "AVIS": "Aviso de corte",
 }
+FINANCIAL_STATUS_ORDER = [
+    "Al día",
+    "En plan de pago",
+    "Recuperable",
+    "Moroso",
+    "Crónico",
+    "Difícil recupero",
+    "Sin datos",
+]
+DEBTOR_FINANCIAL_STATUSES = set(FINANCIAL_STATUS_ORDER[1:-1])
 
 
 def pase_filter_label(value):
@@ -128,6 +138,28 @@ def number(value):
     elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", s):
         s = s.replace(".", "")
     return pd.to_numeric(s, errors="coerce")
+
+
+def active_payment_plan(value):
+    """Reconoce solo marcas afirmativas explícitas; no infiere planes desde pagos."""
+    return fold(value) in {"si", "1", "true", "activo", "activa", "x", "en plan de pago"}
+
+
+def classify_financial_status(row):
+    """Aplica la regla acordada según antigüedad, plan y estado del suministro."""
+    if active_payment_plan(row.get("plan_pago")):
+        return "En plan de pago"
+    if row.get("deuda_270_mas", 0) > 0:
+        if row.get("estado_codigo") in {"CONE", "AVIS"}:
+            return "Crónico"
+        if row.get("estado_codigo") in {"CORT", "SUSP"}:
+            return "Difícil recupero"
+        return "Sin datos"
+    if row.get("deuda_90_120", 0) > 0 or row.get("deuda_120_270", 0) > 0:
+        return "Moroso"
+    if row.get("deuda_30", 0) > 0 or row.get("deuda_30_60", 0) > 0 or row.get("deuda_60_90", 0) > 0:
+        return "Recuperable"
+    return "Al día"
 
 
 MONTHS = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9, "oct": 10, "nov": 11, "dic": 12}
@@ -294,28 +326,28 @@ def build_dataset(raw):
     debt["deuda_90_mas_pct"] = (
         debt.deuda_90_mas.div(debt.deuda_positiva_bruta.where(debt.deuda_positiva_bruta.gt(0))).mul(100)
     )
-    debt["tiene_deuda"] = True
-    debt["estado_deuda"] = "Deuda reciente"
-    debt.loc[debt.deuda_60_mas.gt(0), "estado_deuda"] = "Deuda vencida"
-    debt.loc[debt.deuda_270_mas.gt(0), "estado_deuda"] = "Incobrable +270"
+    plan_source = next((column for column in debt.columns if fold(column) in {"plan de pago", "tiene plan de pago", "en plan de pago", "plan pago"}), None)
+    debt["plan_pago"] = debt[plan_source] if plan_source else ""
+    debt["tiene_plan_pago"] = debt.plan_pago.map(active_payment_plan)
+    debt["estado_deuda"] = debt.apply(classify_financial_status, axis=1)
+    debt["tiene_deuda"] = debt.estado_deuda.isin(DEBTOR_FINANCIAL_STATUSES)
     debt["estado_suministro"] = debt.estado_codigo.map(lambda code: DEBT_STATUS_LABELS.get(code, code or UNKNOWN))
     debt["diferencia_subtotal"] = debt.deuda_30_mas - debt.deuda_subtotal_ii
     debt_without_user = debt.loc[~debt["usuario id"].isin(u.usuario_id)].copy()
     debt_receipts_without_user = debt_receipts.loc[~debt_receipts["Id usuario"].isin(u.usuario_id)].copy()
     debt_bad_subtotal = debt.loc[debt.diferencia_subtotal.abs().gt(0.02)].copy()
     debt_negative = debt.loc[debt.deuda_30_mas.lt(0)].copy()
-    debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", "estado_deuda", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "deuda_60_mas", "deuda_positiva_bruta", "deuda_90_mas", "deuda_90_mas_pct", "comp_deuda", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
+    debt_map = debt.loc[debt["usuario id"].isin(u.usuario_id), ["usuario id", "estado_codigo", "estado_suministro", "estado_deuda", *debt_columns, "deuda_subtotal_ii", "deuda_30_mas", "deuda_60_mas", "deuda_positiva_bruta", "deuda_90_mas", "deuda_90_mas_pct", "comp_deuda", "tiene_plan_pago", "tiene_deuda"]].rename(columns={"usuario id": "usuario_id"})
     debt_map["deuda_fuente_disponible"] = True
     u = u.merge(debt_map, on="usuario_id", how="left", validate="one_to_one")
     receipt_map = debt_receipts[["Id usuario", "comp_deuda_comprobantes"]].rename(columns={"Id usuario": "usuario_id"})
     u = u.merge(receipt_map, on="usuario_id", how="left", validate="one_to_one")
     u["comp_deuda"] = u.comp_deuda.combine_first(u.pop("comp_deuda_comprobantes"))
     u["deuda_fuente_disponible"] = u.deuda_fuente_disponible.fillna(False).astype(bool)
-    u["estado_deuda"] = u.estado_deuda.fillna("Sin deuda")
-    u["tiene_deuda"] = u.deuda_fuente_disponible | u.comp_deuda.gt(0)
-    u.loc[~u.deuda_fuente_disponible & u.comp_deuda.gt(0), "estado_deuda"] = "Deuda reciente"
+    u["estado_deuda"] = u.estado_deuda.fillna("Sin datos")
+    u["tiene_plan_pago"] = u.tiene_plan_pago.fillna(False).astype(bool)
+    u["tiene_deuda"] = u.estado_deuda.isin(DEBTOR_FINANCIAL_STATUSES)
     u["deuda_60_mas"] = u.deuda_60_mas.fillna(0.0)
-    u.loc[~u.tiene_deuda, "comp_deuda"] = 0.0
     u["estado_suministro"] = u.estado_suministro.fillna(UNKNOWN)
     altas = altas.rename(columns={"Usua_ID": "usuario_id", "Alta": "alta_fuente"})
     altas["usuario_id"] = altas.usuario_id.map(identifier)
@@ -392,9 +424,9 @@ def build_dataset(raw):
         {"Control": "GPS sin usuario", "Cantidad": len(issues["GPS sin usuario"]), "Criterio": "No se crean hogares a partir de estos puntos."},
         {"Control": "NIS diferente entre fuentes", "Cantidad": int(mismatch.sum()), "Criterio": "Cruce por Usua_ID; revisar discrepancia."},
         {"Control": "Usuarios con NIS repetido", "Cantidad": int(u.nis_repetido.sum()), "Criterio": "No unir por NIS ni interpretar como hogares distintos confirmados."},
-        {"Control": "Usuarios sin deuda", "Cantidad": int((~u.tiene_deuda).sum()), "Criterio": "No figuran con tramos de deuda ni con comprobantes adeudados y se clasifican como Sin deuda."},
-        {"Control": "Usuarios incluidos en el listado de deuda", "Cantidad": int(u.tiene_deuda.sum()), "Criterio": "La presencia en los tramos o una cantidad positiva de comprobantes indica deuda, aunque sea reciente y todavía no supere 60 días."},
-        {"Control": "Usuarios con deuda vencida mayor a 60 días", "Cantidad": int(u.estado_deuda.isin(["Deuda vencida", "Incobrable +270"]).sum()), "Criterio": "Saldo positivo en alguno de los tramos desde 60 días."},
+        {"Control": "Usuarios al día", "Cantidad": int(u.estado_deuda.eq("Al día").sum()), "Criterio": "Figuran en la fuente y no tienen saldo vencido en los tramos analizados."},
+        {"Control": "Usuarios con deuda vencida", "Cantidad": int(u.tiene_deuda.sum()), "Criterio": "En plan de pago o con deuda clasificada como Recuperable, Moroso, Crónico o Difícil recupero."},
+        {"Control": "Usuarios sin datos de deuda", "Cantidad": int(u.estado_deuda.eq("Sin datos").sum()), "Criterio": "No figuran en la fuente de deuda o falta el estado de suministro necesario para clasificar deuda mayor a 270 días."},
         {"Control": "Deudas sin usuario", "Cantidad": len(debt_without_user), "Criterio": "El Usua_ID no existe en el padrón principal y no se incorpora al universo."},
         {"Control": "Comprobantes de deuda sin usuario", "Cantidad": len(debt_receipts_without_user), "Criterio": "El Id usuario de la fuente de comprobantes no existe en el padrón principal."},
         {"Control": "Subtotal II diferente de los tramos vencidos", "Cantidad": len(debt_bad_subtotal), "Criterio": "Se calcula la deuda desde los tramos de 30 días o más; Subtotal II se usa solo como control."},
