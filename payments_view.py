@@ -44,6 +44,11 @@ def bimonth_label(value):
     return f"{month_label(value)} / {month_label(value + pd.DateOffset(months=1))}"
 
 
+def default_bimonth_window(bimonths):
+    """Show the complete available payment history by default."""
+    return bimonths[0], bimonths[-1]
+
+
 def chart(fig, key, height=340):
     fig.update_layout(
         template="plotly_white",
@@ -105,12 +110,12 @@ def render_payments(dataset, users, csv_bytes):
 
     payments["bimestre"] = payments.mes.map(bimonth_start)
     bimonths = sorted(pd.Timestamp(value) for value in payments.bimestre.unique())
-    default_start = bimonths[max(0, len(bimonths) - 6)]
+    default_start, default_end = default_bimonth_window(bimonths)
     if len(bimonths) > 1:
         start, end = st.select_slider(
             "Bimestres",
             options=bimonths,
-            value=(default_start, bimonths[-1]),
+            value=(default_start, default_end),
             format_func=bimonth_label,
             key="payment_bimonth_window",
         )
@@ -130,10 +135,11 @@ def render_payments(dataset, users, csv_bytes):
     billed_paid = selected.facturacion_pagada.sum()
     billing_paid_pct = billed_paid / billed_amount * 100 if billed_amount > 0 else float("nan")
 
-    a, b, c, d, e, f = st.columns(6)
+    a, b, c = st.columns(3)
     a.metric("Usuarios con pago", fmt(paying_users), help="Usuarios seleccionados con al menos un importe positivo en el período.")
     b.metric("% usuarios que pagan", f"{fmt(coverage, 1)}%", help="Usuarios con algún importe aplicado sobre el total de usuarios con facturación positiva en los bimestres seleccionados.")
     c.metric("Facturación pagada", f"{fmt(billing_paid_pct, 1)}%", help="Importe aplicado a comprobantes sobre facturación positiva emitida en los bimestres seleccionados. El pago puede haberse realizado después de la emisión.")
+    d, e, f = st.columns(3)
     d.metric("Importe neto", money(selected.importe_neto.sum()), help="Pagos positivos menos ajustes y créditos negativos imputados en los bimestres seleccionados.")
     e.metric("Recibos", fmt(selected.recibos.sum()), help="Cantidad de números de recibo distintos dentro de cada usuario y mes.")
     f.metric("Ajustes", money(selected.ajustes_negativos.sum()), help="Suma de imputaciones negativas. Se muestran separadas de los pagos positivos.")

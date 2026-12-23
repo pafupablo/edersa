@@ -1,13 +1,18 @@
 import pandas as pd
 
 from payments import PAYMENT_HEADER, build_payments
-from payments_view import bimonth_start, payment_group_table
+from payments_view import bimonth_start, default_bimonth_window, payment_group_table
 
 
 def test_bimonth_start_uses_calendar_pairs():
     assert bimonth_start("2026-01-15") == pd.Timestamp("2026-01-01")
     assert bimonth_start("2026-02-28") == pd.Timestamp("2026-01-01")
     assert bimonth_start("2026-12-10") == pd.Timestamp("2026-11-01")
+
+
+def test_default_payment_window_uses_all_available_history():
+    periods = [pd.Timestamp("2022-01-01"), pd.Timestamp("2025-11-01"), pd.Timestamp("2026-11-01")]
+    assert default_bimonth_window(periods) == (periods[0], periods[-1])
 
 
 def test_build_payments_keeps_valid_unique_rows_for_current_users():
