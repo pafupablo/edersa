@@ -10,6 +10,7 @@ CRITICAL_MEDIAN = 1000
 NEIGHBORHOOD_CHART_VISIBLE_ROWS = 30
 
 
+@st.cache_resource(ttl=3600, show_spinner=False)
 def neighborhood_indicators(users, consumption, neighborhoods):
     reference = consumption.periodo.max() if len(consumption) else pd.NaT
     history = {uid: dict(zip(group.periodo, group.consumo)) for uid, group in consumption.groupby("usuario_id")}
@@ -165,13 +166,31 @@ def neighborhood_comparison_chart(visible):
         fig.add_trace(go.Bar(y=visible.etiqueta,x=shares,name=label,
             orientation="h",marker_color=color,legendgroup="deuda",text=shares.where(shares.gt(0),""),texttemplate="%{text:.1f}%",textposition="inside",
             customdata=list(zip(visible.renabap,visible[column],visible.usuarios_registrados)),hovertemplate=f"%{{y}}<br>{label}: %{{customdata[1]:,.0f}} usuarios<br>%{{x:,.2f}}% de %{{customdata[2]:,.0f}} registrados<extra></extra>"),row=1,col=3)
-    for row in visible.itertuples():
-        fig.add_annotation(x=1.04,xref="x3 domain",y=row.etiqueta,yref="y3",text=fmt(row.usuarios_registrados),showarrow=False,xanchor="left",font=dict(size=11,color="#30598F"))
+    # Una sola serie de texto reemplaza una anotaciÃ³n Plotly por barrio.
+    # add_annotation en un bucle escala muy mal y hacÃ­a lento el grÃ¡fico con
+    # el listado completo de barrios.
+    if len(visible) == 1:
+        fig.add_annotation(x=1.04, xref="x3 domain", y=visible.etiqueta.iloc[0], yref="y3", text=fmt(visible.usuarios_registrados.iloc[0]), showarrow=False, xanchor="left", font=dict(size=11, color="#30598F"))
+    else:
+        fig.add_trace(go.Scatter(
+            x=[102] * len(visible),
+            y=visible.etiqueta,
+            mode="text",
+            text=visible.usuarios_registrados.map(fmt),
+            textposition="middle right",
+            textfont=dict(size=11, color="#30598F"),
+            customdata=list(zip(visible.renabap, visible.usuarios_registrados)),
+            hoverinfo="skip",
+            showlegend=False,
+            cliponaxis=False,
+            xaxis="x3",
+            yaxis="y3",
+        ))
     fig.add_annotation(x=1.04,xref="x3 domain",y=1.04,yref="paper",text="Usuarios<br>EdERSA",showarrow=False,xanchor="left",yanchor="bottom",font=dict(size=11,color="#30598F"))
     fig.update_layout(barmode="stack",bargap=.28)
     fig.update_xaxes(title_text="Usuarios (%)",range=[0,100],ticksuffix="%",row=1,col=1)
     fig.update_xaxes(title_text="Cobertura estimada (%)",range=[0,100],ticksuffix="%",row=1,col=2)
-    fig.update_xaxes(title_text="Usuarios (%)",range=[0,100],ticksuffix="%",row=1,col=3)
+    fig.update_xaxes(title_text="Usuarios (%)",range=[0,118],ticksuffix="%",row=1,col=3)
     fig.update_yaxes(categoryorder="array",categoryarray=visible.etiqueta.tolist())
     return fig
 
@@ -189,7 +208,11 @@ def neighborhood_chart_dimensions(row_count):
 
 
 def render_neighborhoods(dataset, selected_neighborhoods, xlsx_bytes):
-    table, detail, reference = neighborhood_indicators(dataset.users,dataset.consumption,selected_neighborhoods)
+    # Los indicadores se calculan una vez para el padrÃ³n completo y luego se
+    # recorta el resultado. AsÃ­ cambiar un filtro de barrio no vuelve a
+    # recorrer los 9.500 usuarios.
+    table, detail, reference = neighborhood_indicators(dataset.users,dataset.consumption,dataset.neighborhoods)
+    table = table.loc[table.renabap.isin(selected_neighborhoods.renabap)].copy()
     st.markdown("""<style>
     .barrio-hero{background:#30598F;color:white;border-top:5px solid #FFC600;border-radius:16px;padding:25px 30px;margin:0 0 20px}
     .barrio-hero h1{color:white;font-size:2.1rem;margin:0 0 12px}

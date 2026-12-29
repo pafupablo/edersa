@@ -39,6 +39,21 @@ def bimonth_start(value):
     return pd.Timestamp(value.year, start_month, 1)
 
 
+def bimonth_starts(values):
+    """Calcula bimestres en bloque; evita mapear fila por fila cientos de miles de fechas."""
+    dates = pd.to_datetime(values)
+    months = dates.dt.month
+    return pd.to_datetime({"year": dates.dt.year, "month": ((months - 1) // 2) * 2 + 1, "day": 1})
+
+
+def with_bimonths(frame):
+    if "bimestre" in frame.columns:
+        return frame
+    result = frame.copy()
+    result["bimestre"] = bimonth_starts(result["mes"])
+    return result
+
+
 def bimonth_label(value):
     value = bimonth_start(value)
     return f"{month_label(value)} / {month_label(value + pd.DateOffset(months=1))}"
@@ -69,8 +84,7 @@ def chart(fig, key, height=340):
 def payment_group_table(users, payments, group_column, bimonth):
     base = users[["usuario_id", group_column]].copy()
     base[group_column] = base[group_column].fillna("Sin información").astype(str)
-    source = payments.copy()
-    source["bimestre"] = source.mes.map(bimonth_start)
+    source = with_bimonths(payments)
     selected = source.loc[source.bimestre.eq(bimonth)].groupby("usuario_id", as_index=False).agg(
         facturacion=("facturacion", "sum"),
         facturacion_pagada=("facturacion_pagada", "sum"),
@@ -103,12 +117,12 @@ def payment_group_table(users, payments, group_column, bimonth):
 
 
 def render_payments(dataset, users, xlsx_bytes):
-    payments = dataset.payments.loc[dataset.payments.usuario_id.isin(users.usuario_id)].copy()
+    payments = dataset.payments.loc[dataset.payments.usuario_id.isin(users.usuario_id)]
     if payments.empty:
         st.info("No hay pagos vinculados para los usuarios seleccionados.")
         return
 
-    payments["bimestre"] = payments.mes.map(bimonth_start)
+    payments = with_bimonths(payments)
     bimonths = sorted(pd.Timestamp(value) for value in payments.bimestre.unique())
     default_start, default_end = default_bimonth_window(bimonths)
     if len(bimonths) > 1:

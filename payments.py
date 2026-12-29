@@ -23,6 +23,7 @@ def empty_payments():
         columns=[
             "usuario_id",
             "mes",
+            "bimestre",
             "importe_neto",
             "importe_positivo",
             "ajustes_negativos",
@@ -73,6 +74,14 @@ def build_payments(rows, valid_user_ids):
             "Facturación": "facturacion",
             "Facturación pagada": "facturacion_pagada",
             "Comprobantes facturados": "comprobantes_facturados",
+        }
+    )
+    months = clean["mes"].dt.month
+    clean["bimestre"] = pd.to_datetime(
+        {
+            "year": clean["mes"].dt.year,
+            "month": ((months - 1) // 2) * 2 + 1,
+            "day": 1,
         }
     )
     clean[["recibos", "imputaciones", "comprobantes_facturados"]] = clean[["recibos", "imputaciones", "comprobantes_facturados"]].astype(int)

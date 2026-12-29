@@ -10,7 +10,7 @@ import streamlit as st
 
 from data_access import ROOT, SOURCES, load_local, local_available
 from automatic_data_access import automatic_available, load_automatic
-from model import DataError, UNKNOWN, FINANCIAL_STATUS_ORDER, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, consumption_type, format_tenure, user_tenure_snapshot
+from model import DataError, UNKNOWN, FINANCIAL_STATUS_ORDER, MIN_CONSUMPTION, build_dataset, evolution_statistics, group_debt_statistics, group_statistics, label_period, general_consumption_trend, format_tenure, user_tenure_snapshot
 from sidebar_filters import barrio_renabap_label, filter_household_survey_status, filter_user_median_range, pase_filter_label
 from user_table import debt_in_thousands, short_barrio, short_consumption, short_pase, short_solutions, short_supply
 from charts import evolution_chart, individual_history_chart, trend_sparkline_svg
@@ -18,7 +18,7 @@ from characterization import render_characterization, render_linked_household
 from households import render_household_sheet
 from neighborhoods import render_neighborhoods
 from selection_state import merge_visible_selection, selection_action, selection_counts
-from payments_view import bimonth_label, bimonth_start, payment_group_table, render_payments
+from payments_view import bimonth_label, payment_group_table, render_payments, with_bimonths
 
 st.set_page_config(page_title="EdERSA · Explorador", page_icon="◉", layout="wide")
 
@@ -101,7 +101,9 @@ def fmt(value, decimals=0):
 @st.cache_data(ttl=3600, show_spinner=False)
 def xlsx_bytes(frame):
     safe = frame.copy()
-    for col in safe.select_dtypes(include=["object", "str"]).columns:
+    # El modelo normaliza texto a object para acelerar cruces; incluir "str"
+    # en select_dtypes rompe con Pandas 3 cuando ese dtype no estÃ¡ habilitado.
+    for col in safe.select_dtypes(include=["object"]).columns:
         safe[col] = safe[col].map(lambda v: "'" + v if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v)
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
@@ -137,7 +139,17 @@ def enrich_user_view(users, latest_raw, selected_consumption, raw_consumption, t
     executed_events = interventions.loc[interventions.vinculo.eq("Confirmado") & ~interventions.duplicado_exacto & interventions.estado.eq("Ejecutada")]
     executed_labels = executed_events.groupby("usuario_id").solucion.agg(lambda values: "; ".join(sorted(set(values))))
     view["ejecuciones_etiquetas"] = view.usuario_id.map(executed_labels).fillna("Sin ejecución registrada")
-    view["tipo_consumo"] = view.apply(lambda item: consumption_type(item.mediana_usuario, item.consumo_ultimo, item.cantidad_consumos), axis=1)
+    # La clasificaciÃ³n es condicional por columna; evitar apply(axis=1), que
+    # construye una Serie por usuario y vuelve lenta la ficha con miles de filas.
+    latest_values = view["consumo_ultimo"]
+    medians_values = view["mediana_usuario"]
+    readings_values = view["cantidad_consumos"]
+    consumption_labels = pd.Series("Sin historial", index=view.index, dtype=object)
+    consumption_labels = consumption_labels.mask(readings_values.gt(0), "Sin dato reciente")
+    consumption_labels = consumption_labels.mask(latest_values.notna() & latest_values.lt(MIN_CONSUMPTION), "Consumo bajo")
+    consumption_labels = consumption_labels.mask(latest_values.notna() & latest_values.ge(MIN_CONSUMPTION), "Consumo normal")
+    consumption_labels = consumption_labels.mask(medians_values.gt(1000) | latest_values.gt(1000), "Consumo crÃ­tico")
+    view["tipo_consumo"] = consumption_labels
     return view
 
 
@@ -190,6 +202,11 @@ def signal_style(value):
 
 
 def style_user_table(frame, visible_columns):
+    # Pandas Styler genera HTML por celda y se vuelve muy costoso con el padrÃ³n
+    # completo. Para universos grandes, la configuraciÃ³n de columnas de
+    # Streamlit ya aporta formato y dejamos la tabla en formato Arrow directo.
+    if len(frame) > 2000:
+        return frame
     styled = frame.style
     if "Mediana" in visible_columns:
         styled = styled.map(median_style, subset=["Mediana"])
@@ -458,20 +475,30 @@ if section == "Pagos":
     st.stop()
 
 periods = all_periods
-if section not in ("Fuente y metodología", "Intervenciones") and all_periods:
+needs_consumption_statistics = section not in ("Fuente y metodología", "Intervenciones")
+if needs_consumption_statistics and all_periods:
     if len(all_periods) > 1:
         start, end = st.select_slider(filter_label("Períodos consumidos"), options=all_periods, value=(all_periods[0], all_periods[-1]), format_func=label_period, key="consumed_period_window")
         periods = [p for p in all_periods if start <= p <= end]
     else:
         st.caption(f"Período disponible: {label_period(all_periods[0])}")
 
-selected_c, summary = evolution_statistics(c, filtered, periods)
-raw_selected_c = c.loc[c.usuario_id.isin(filtered.usuario_id) & c.periodo.isin(periods)]
-latest = periods[-1] if periods else None
-latest_c = selected_c.loc[selected_c.periodo.eq(latest)] if latest is not None else selected_c
-latest_raw = raw_selected_c.loc[raw_selected_c.periodo.eq(latest)] if latest is not None else raw_selected_c
-tenure_snapshot = user_tenure_snapshot(filtered, latest) if latest is not None else filtered.copy()
-if section not in ("Fuente y metodología", "Intervenciones"):
+if needs_consumption_statistics:
+    selected_c, summary = evolution_statistics(c, filtered, periods)
+    raw_selected_c = c.loc[c.usuario_id.isin(filtered.usuario_id) & c.periodo.isin(periods)]
+    latest = periods[-1] if periods else None
+    latest_c = selected_c.loc[selected_c.periodo.eq(latest)] if latest is not None else selected_c
+    latest_raw = raw_selected_c.loc[raw_selected_c.periodo.eq(latest)] if latest is not None else raw_selected_c
+    tenure_snapshot = user_tenure_snapshot(filtered, latest) if latest is not None else filtered.copy()
+else:
+    selected_c = pd.DataFrame(columns=c.columns)
+    summary = pd.DataFrame()
+    raw_selected_c = pd.DataFrame(columns=c.columns)
+    latest = None
+    latest_c = selected_c
+    latest_raw = raw_selected_c
+    tenure_snapshot = filtered.copy()
+if needs_consumption_statistics:
     st.caption("Estadísticas: solo consumos ≥100; los menores a 100 se conservan en las fichas. Período consumido = los dos meses anteriores al mes facturado: feb-26 → dic-25 / ene-26. No se imputan faltantes como cero.")
 
 
@@ -932,11 +959,11 @@ elif section == "Comparar grupos":
         st.caption("Media calculada solo entre usuarios con saldo positivo de 60 días o más. Incluye los tramos 60-90, 90-120, 120-270 y +270; no incluye deuda reciente ni Subtotal I. El cursor muestra los denominadores de cada grupo.")
 
         st.markdown("#### Pagos por grupo")
-        payment_source = dataset.payments.loc[dataset.payments.usuario_id.isin(compare_users.usuario_id)].copy()
+        payment_source = dataset.payments.loc[dataset.payments.usuario_id.isin(compare_users.usuario_id)]
         if payment_source.empty:
             st.info("No hay información de pagos para los grupos seleccionados.")
         else:
-            payment_source["bimestre"] = payment_source.mes.map(bimonth_start)
+            payment_source = with_bimonths(payment_source)
             payment_periods = sorted(pd.Timestamp(value) for value in payment_source.bimestre.unique())
             payment_period = st.selectbox("Bimestre de pagos", payment_periods, index=len(payment_periods)-1, format_func=bimonth_label, key=f"compare_payment_period_{group}")
             payment_stats = payment_group_table(compare_users, dataset.payments, group, payment_period)
@@ -1164,4 +1191,4 @@ else:
     else:
         st.info("Esta vista usa la copia de respaldo incluida en la publicación.")
 
-st.markdown(f'<div class="source-foot">EdERSA · Explorador de información · Lectura: {html.escape(str(fetched_at))} · Fuentes automáticas con caché de hasta 5 minutos; Intervenciones y Pagos usan sus resúmenes vigentes.</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="source-foot">EdERSA · Explorador de información · Lectura: {html.escape(str(fetched_at))} · Fuentes automáticas con caché de hasta 1 hora; Intervenciones y Pagos usan sus resúmenes vigentes.</div>', unsafe_allow_html=True)

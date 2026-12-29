@@ -1,5 +1,6 @@
 """Lectura automática de fuentes públicas y salidas depuradas."""
 import csv
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO, StringIO
 import json
 import re
@@ -84,19 +85,27 @@ def load_automatic():
     output_id = AUTOMATION["output_spreadsheet_id"]
     output_tabs = AUTOMATION.get("output_tabs", {})
     static_sources = set(AUTOMATION.get("static_sources", []))
-    raw = {}
-    for key, source in SOURCES.items():
+    def read_source(item):
+        key, source = item
         output_tab = output_tabs.get(key)
         if key in static_sources:
-            raw[key] = _snapshot_source(key)
-        elif output_tab:
-            raw[key] = _sheet_csv(output_id, output_tab)
-        elif source.get("read_mode") == "xlsx":
-            raw[key] = _sheet_xlsx(source["id"], source["worksheet"], source.get("range"))
-        else:
-            raw[key] = _sheet_csv(source["id"], source["worksheet"], source.get("range"))
-    raw["survey_links"] = _sheet_csv(output_id, output_tabs.get("survey_links", "survey_links"))
-    status = _sheet_csv(output_id, output_tabs.get("status", "actualizacion"))
+            return key, _snapshot_source(key)
+        if output_tab:
+            return key, _sheet_csv(output_id, output_tab)
+        if source.get("read_mode") == "xlsx":
+            return key, _sheet_xlsx(source["id"], source["worksheet"], source.get("range"))
+        return key, _sheet_csv(source["id"], source["worksheet"], source.get("range"))
+
+    # Las fuentes son independientes. Leerlas en paralelo evita sumar la
+    # latencia de cada exportaciÃ³n de Google Sheets en la primera carga.
+    with ThreadPoolExecutor(max_workers=min(8, max(1, len(SOURCES)))) as executor:
+        raw = dict(executor.map(read_source, SOURCES.items()))
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        survey_links_future = executor.submit(_sheet_csv, output_id, output_tabs.get("survey_links", "survey_links"))
+        status_future = executor.submit(_sheet_csv, output_id, output_tabs.get("status", "actualizacion"))
+        raw["survey_links"] = survey_links_future.result()
+        status = status_future.result()
     metadata = {row[0]: row[1] for row in status[1:] if len(row) >= 2 and row[0]}
     fetched_at = metadata.get("actualizado_utc", "Actualización automática sin fecha")
     return add_derived_sources(raw), fetched_at

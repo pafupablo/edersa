@@ -4,10 +4,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 import unicodedata
+import warnings
 import pandas as pd
 from interventions import EMPTY_HEADER, link_interventions, attach_interventions
 from surveys import SurveyDataset, build_surveys
 from payments import build_payments
+
+# El backend de strings de Pandas 3 usa arrays de extensiÃ³n que son muy lentos
+# para los cruces repetidos (isin/map) de este tablero. Las columnas se tratan
+# como texto ordinario en toda la aplicaciÃ³n, por lo que object es equivalente
+# y reduce considerablemente la latencia de armado del modelo.
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    try:
+        pd.options.future.infer_string = False
+    except (AttributeError, KeyError):
+        pass
 
 UNKNOWN = "Sin información"
 NO_BARRIO = "Sin barrio vinculado"
