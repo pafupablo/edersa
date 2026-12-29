@@ -98,6 +98,7 @@ def fmt(value, decimals=0):
     return f"{value:,.{decimals}f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
 def xlsx_bytes(frame):
     safe = frame.copy()
     for col in safe.select_dtypes(include=["object", "str"]).columns:
@@ -276,7 +277,7 @@ def chart(fig, key=None, height=320, top_margin=15, plot_background="rgba(0,0,0,
     st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_resource(ttl=3600, show_spinner=False)
 def cached_load(mode, model_version):
     raw, fetched_at = load_automatic() if mode == "Actualización automática" else load_local()
     return build_dataset(raw), fetched_at
