@@ -345,7 +345,7 @@ def _style_household_listing(listing):
     ).map(_heating_cell_style, subset=["Calefacción"]).set_properties(**{"text-align": "center"}).set_table_styles([{"selector": "th", "props": [("text-align", "center")]}])
 
 
-def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
+def render_household_sheet(dataset, selected_records, fetched_at, xlsx_bytes):
     view = build_household_view(selected_records, dataset.users, dataset.consumption, dataset.interventions)
     st.markdown("""<style>
     .household-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 20px}
@@ -488,10 +488,10 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         else:
             selected_export = _household_export(view).iloc[0:0].copy()
         st.download_button(
-            "Descargar hogares seleccionados · CSV",
-            csv_bytes(selected_export),
-            "edersa_hogares_seleccionados.csv",
-            "text/csv",
+            "Descargar hogares seleccionados · Excel",
+            xlsx_bytes(selected_export),
+            "edersa_hogares_seleccionados.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             disabled=selected_export.empty,
             key="download_selected_households",
         )
@@ -504,7 +504,7 @@ def render_household_sheet(dataset, selected_records, fetched_at, csv_bytes):
         column_config=table_config,
         key="household_table_" + str(pd.util.hash_pandas_object(view[["survey_uuid"]]).sum()),
     )
-    st.download_button("Descargar resultados filtrados · CSV", csv_bytes(_household_export(view)), "edersa_hogares.csv", "text/csv", key="download_households")
+    st.download_button("Descargar resultados filtrados · Excel", xlsx_bytes(_household_export(view)), "edersa_hogares.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="download_households")
     selected_index = event.selection.rows[0] if event.selection.rows else 0
     row = view.iloc[selected_index]
 

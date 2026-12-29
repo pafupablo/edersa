@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import io
 import json
 from pathlib import Path
 import pandas as pd
@@ -97,11 +98,20 @@ def fmt(value, decimals=0):
     return f"{value:,.{decimals}f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-def csv_bytes(frame):
+def xlsx_bytes(frame):
     safe = frame.copy()
     for col in safe.select_dtypes(include=["object", "str"]).columns:
         safe[col] = safe[col].map(lambda v: "'" + v if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v)
-    return safe.to_csv(index=False, sep=";").encode("utf-8-sig")
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        safe.to_excel(writer, index=False, sheet_name="Datos")
+        worksheet = writer.sheets["Datos"]
+        worksheet.freeze_panes = "A2"
+        worksheet.auto_filter.ref = worksheet.dimensions
+        for column_cells in worksheet.columns:
+            width = min(max(max(len(str(cell.value or "")) for cell in column_cells) + 2, 10), 42)
+            worksheet.column_dimensions[column_cells[0].column_letter].width = width
+    return output.getvalue()
 
 
 USER_LISTING_COLUMNS = {
@@ -418,15 +428,15 @@ with st.sidebar:
 source_controls(options, mode)
 
 if section == "Encuestas hogares":
-    render_characterization(dataset.surveys, survey_selected, fetched_at, csv_bytes)
+    render_characterization(dataset.surveys, survey_selected, fetched_at, xlsx_bytes)
     st.stop()
 
 if section == "Ficha hogares":
-    render_household_sheet(dataset, survey_selected, fetched_at, csv_bytes)
+    render_household_sheet(dataset, survey_selected, fetched_at, xlsx_bytes)
     st.stop()
 
 if section == "Barrios":
-    render_neighborhoods(dataset, neighborhoods_selected, csv_bytes)
+    render_neighborhoods(dataset, neighborhoods_selected, xlsx_bytes)
     st.stop()
 
 section_labels = {"General": "General", "Ficha usuarios": "Ficha usuarios", "Comparar grupos": "Comparar grupos", "Intervenciones": "Intervenciones", "Pagos": "Pagos", "Fuente y metodología": "Fuente y metodología"}
@@ -443,7 +453,7 @@ if section not in ("Fuente y metodología", "Intervenciones") and filtered.empty
     st.stop()
 
 if section == "Pagos":
-    render_payments(dataset, filtered, csv_bytes)
+    render_payments(dataset, filtered, xlsx_bytes)
     st.stop()
 
 periods = all_periods
@@ -517,7 +527,7 @@ if section == "General":
         st.caption("La cantidad de usuarios incluidos cambia por período. La evolución no representa necesariamente un grupo fijo de usuarios.")
     evolution_columns = {"periodo":"Período consumido", "mediana":"Consumo · mediana", "promedio":"Consumo · media", "p25":"Consumo · P25", "p75":"Consumo · P75", "total":"Consumo · total de valores ≥100", "usuarios_padron":"Usuarios · padrón seleccionado", "usuarios_observados":"Usuarios · con registro en período", "usuarios":"Usuarios · incluidos (consumo ≥100)", "menores_100":"Usuarios · excluidos por consumo <100", "sin_registro_periodo":"Usuarios · sin registro en período", "cobertura":"Usuarios · cobertura estadística %", "variacion_mediana_pct":"Consumo · variación de mediana %"}
     evolution_export = summary.assign(periodo=summary.periodo.map(label_period))[list(evolution_columns)].rename(columns=evolution_columns)
-    st.download_button("Descargar evolución de consumo y usuarios · CSV",csv_bytes(evolution_export),"edersa_evolucion_consumo_usuarios.csv","text/csv")
+    st.download_button("Descargar evolución de consumo y usuarios · Excel",xlsx_bytes(evolution_export),"edersa_evolucion_consumo_usuarios.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.markdown("#### Usuarios por media de consumo")
     average_bands = average_consumption_bands(selected_c)
     if average_bands.empty:
@@ -727,10 +737,10 @@ elif section == "Ficha usuarios":
         else:
             selected_export = listing_export.iloc[0:0].copy()
         st.download_button(
-            "Descargar usuarios seleccionados · CSV",
-            csv_bytes(selected_export),
-            "edersa_usuarios_seleccionados.csv",
-            "text/csv",
+            "Descargar usuarios seleccionados · Excel",
+            xlsx_bytes(selected_export),
+            "edersa_usuarios_seleccionados.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             disabled=selected_export.empty,
             key="download_selected_users",
         )
@@ -775,7 +785,7 @@ elif section == "Ficha usuarios":
             st.session_state["last_user_table_cell"] = detail_token
     else:
         st.session_state["last_user_table_cell"] = None
-    st.download_button("Descargar resultados filtrados · CSV", csv_bytes(listing_export), "edersa_usuarios.csv", "text/csv", key="download_users")
+    st.download_button("Descargar resultados filtrados · Excel", xlsx_bytes(listing_export), "edersa_usuarios.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="download_users")
     selected_rows = event.selection.rows
     selected_index = selected_rows[0] if selected_rows else selected_cells[0][0] if selected_cells else 0
     default_index = selected_index if selected_index < len(view) else 0
@@ -1024,7 +1034,7 @@ elif section == "Comparar grupos":
         st.dataframe(shown_display.loc[stats.periodo.eq(chosen_period)], hide_index=True, width="stretch")
         with st.expander("Ver comparación en todos los períodos"):
             st.dataframe(shown_display, hide_index=True, width="stretch")
-        st.download_button("Descargar comparación por grupo y período · CSV", csv_bytes(shown), "edersa_comparacion.csv", "text/csv")
+        st.download_button("Descargar comparación por grupo y período · Excel", xlsx_bytes(shown), "edersa_comparacion.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.info("Comparación descriptiva. El grupo de intervenciones indica ejecución registrada en cualquier fecha, no necesariamente anterior al período consumido. No estima efecto causal; sin ejecución registrada no significa ausencia confirmada de intervención.")
 
 elif section == "Intervenciones":
@@ -1101,7 +1111,7 @@ elif section == "Intervenciones":
         labels = {"fila_fuente": "Fila fuente", "usuario_id": "Usua_ID", "solucion": "Solución / propuesta", "estado": "Estado", "fecha": "Fecha", "fecha_fuente": "Fecha o nota original", "barrio_fuente": "Barrio informado", "criterio": "Criterio del vínculo"}
         shown_events = explored.sort_values("fecha", ascending=False, na_position="last")[list(labels)].rename(columns=labels)
         st.dataframe(shown_events, hide_index=True, width="stretch")
-        st.download_button("Descargar intervenciones vinculadas · CSV", csv_bytes(shown_events), "edersa_intervenciones.csv", "text/csv")
+        st.download_button("Descargar intervenciones vinculadas · Excel", xlsx_bytes(shown_events), "edersa_intervenciones.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     with pending_tab:
         st.caption("Universo completo de soluciones pendientes de vincular. Estos registros no se asignan a los hogares ni entran en el filtro de ejecución. El barrio por sí solo no identifica a un usuario.")
         pending_status = st.multiselect("Situación del vínculo", sorted(pending.vinculo.unique()), key="intervention_pending_status")
@@ -1117,7 +1127,7 @@ elif section == "Intervenciones":
         review_labels = {"fila_fuente": "Fila fuente", "solucion": "Solución / propuesta", "estado": "Estado", "barrio_fuente": "Barrio informado", "nis_fuente": "NIS informado", "persona": "Persona", "cuenta": "Cuenta", "sum_fuente": "Persona-Cuenta en sum", "vinculo": "Situación", "criterio": "Motivo", "candidatos": "Usuarios candidatos"}
         shown_pending = pending[list(review_labels)].rename(columns=review_labels)
         st.dataframe(shown_pending, hide_index=True, width="stretch")
-        st.download_button("Descargar vínculos a revisar · CSV", csv_bytes(shown_pending), "edersa_intervenciones_revisar.csv", "text/csv")
+        st.download_button("Descargar vínculos a revisar · Excel", xlsx_bytes(shown_pending), "edersa_intervenciones_revisar.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.caption("NIS exacto tiene prioridad; se contrastan también Persona/Cuenta, el campo sum y el barrio. Los conflictos de identificadores quedan sin asignar. Las fechas no interpretables se conservan como nota original.")
 
 else:

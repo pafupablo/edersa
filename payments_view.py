@@ -102,7 +102,7 @@ def payment_group_table(users, payments, group_column, bimonth):
     return grouped.reset_index()
 
 
-def render_payments(dataset, users, csv_bytes):
+def render_payments(dataset, users, xlsx_bytes):
     payments = dataset.payments.loc[dataset.payments.usuario_id.isin(users.usuario_id)].copy()
     if payments.empty:
         st.info("No hay pagos vinculados para los usuarios seleccionados.")
@@ -273,9 +273,9 @@ def render_payments(dataset, users, csv_bytes):
     )
     st.download_button(
         "Descargar comparación",
-        csv_bytes(display),
-        file_name=f"pagos_{dimension.lower().replace(' ', '_')}_{pd.Timestamp(comparison_bimonth):%Y_%m}.csv",
-        mime="text/csv",
+        xlsx_bytes(display),
+        file_name=f"pagos_{dimension.lower().replace(' ', '_')}_{pd.Timestamp(comparison_bimonth):%Y_%m}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         width="stretch",
     )
     st.caption(

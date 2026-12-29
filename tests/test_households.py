@@ -86,7 +86,7 @@ class VulnerabilityTests(unittest.TestCase):
         self.assertIn('"Aire acond."', source)
         self.assertIn('"Calefacción", "_filtro_calefaccion", "household_filter_heating"', source)
         self.assertIn('["Ver ficha individual", "Seleccionar y descargar"]', source)
-        self.assertIn('"Descargar hogares seleccionados · CSV"', source)
+        self.assertIn('"Descargar hogares seleccionados · Excel"', source)
 
     def test_electrical_indicator_prioritizes_severe_events(self):
         row = {field: "No" for field in (

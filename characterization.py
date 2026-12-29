@@ -241,7 +241,7 @@ def housing_cross(h):
         st.markdown(f"**Lectura del cruce:** declaran filtraciones {fmt(counts.loc['Bueno',True])} de {fmt(counts.loc['Bueno'].sum())} viviendas con estado general ‘Bueno’ ({pct(shares.loc['Bueno',True])}) y {fmt(counts.loc['Malo',True])} de {fmt(counts.loc['Malo'].sum())} con estado ‘Malo’ ({pct(shares.loc['Malo',True])}).")
 
 
-def render_characterization(survey_data, records, fetched_at, csv_bytes):
+def render_characterization(survey_data, records, fetched_at, xlsx_bytes):
     st.markdown("""<style>
     .survey-hero{background:linear-gradient(110deg,#234B7B,#30598F);border-radius:18px;padding:28px 32px;border-top:5px solid #FFC600;color:white;margin-bottom:20px}
     .survey-hero h1{color:white;font-size:2.35rem;line-height:1.15;margin:10px 0 15px;letter-spacing:-.035em}
@@ -426,5 +426,5 @@ def render_characterization(survey_data, records, fetched_at, csv_bytes):
                 review[column] = review[column].astype("string")
             st.dataframe(review, hide_index=True, width="stretch")
     export_columns = ["survey_uuid", "barrio_encuesta", "fecha_encuesta", "personas_cantidad", "personas_mayores_edad_cantidad", "menores_derivados", "familias_cantidad", "superficie_construida", "ambientes_totales", "personas_por_ambiente", "hacinamiento_critico", "vivienda_estado_general", "vivienda_aberturas_filtraciones", "puesta_tierra_hay", "usuario_id", "vinculo_encuesta"]
-    st.download_button("Descargar caracterización de la selección · CSV", csv_bytes(h[export_columns]), "edersa_caracterizacion.csv", "text/csv")
+    st.download_button("Descargar caracterización de la selección · Excel", xlsx_bytes(h[export_columns]), "edersa_caracterizacion.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.markdown("[Abrir formulario de producción](https://docs.google.com/spreadsheets/d/15ErlZXsZgrmHpKdeWLPDsgcI9A5AhqBjrUCFWmgAm5Q/edit#gid=1160852517)")

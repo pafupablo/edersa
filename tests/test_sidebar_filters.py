@@ -149,7 +149,7 @@ class UserDetailTextTests(unittest.TestCase):
         self.assertIn('["Ver ficha individual", "Seleccionar y descargar"]', source)
         self.assertIn('"Todos visibles"', source)
         self.assertIn('"Invertir visibles"', source)
-        self.assertIn('"Descargar usuarios seleccionados · CSV"', source)
+        self.assertIn('"Descargar usuarios seleccionados · Excel"', source)
 
     def test_uses_household_surveys_name_and_hides_intervention_record_id(self):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")

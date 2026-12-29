@@ -188,7 +188,7 @@ def neighborhood_chart_dimensions(row_count):
     return full_height, viewport_height
 
 
-def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
+def render_neighborhoods(dataset, selected_neighborhoods, xlsx_bytes):
     table, detail, reference = neighborhood_indicators(dataset.users,dataset.consumption,selected_neighborhoods)
     st.markdown("""<style>
     .barrio-hero{background:#30598F;color:white;border-top:5px solid #FFC600;border-radius:16px;padding:25px 30px;margin:0 0 20px}
@@ -309,11 +309,11 @@ def render_neighborhoods(dataset, selected_neighborhoods, csv_bytes):
     display_export = export.copy()
     display_export["Media de importe vencido +60 días"] = display_export["Media de importe vencido +60 días"].map(lambda value: f"$ {fmt(value, 2)}" if pd.notna(value) else "—")
     st.dataframe(display_export,hide_index=True,width="stretch",height=table_height,column_config={"Incidencia · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Deuda · % de usuarios registrados":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Brecha · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Servicio registrado · % de viviendas estimadas":st.column_config.ProgressColumn(format="%.2f%%",min_value=0,max_value=100),"Mediana de consumo · ≥100":st.column_config.NumberColumn(format="%.2f"),"Media de importe vencido +60 días":st.column_config.TextColumn()})
-    st.download_button("Descargar indicadores por barrio · CSV",csv_bytes(export),"edersa_indicadores_barrios.csv","text/csv")
+    st.download_button("Descargar indicadores por barrio · Excel",xlsx_bytes(export),"edersa_indicadores_barrios.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     cases = scoped.loc[scoped.posible_irregularidad].copy()
     with st.expander("Ver usuarios que cumplen el criterio de revisión"):
         st.dataframe(cases,hide_index=True,width="stretch")
-        st.download_button("Descargar usuarios a revisar · CSV",csv_bytes(cases),"edersa_usuarios_barrios_revisar.csv","text/csv")
+        st.download_button("Descargar usuarios a revisar · Excel",xlsx_bytes(cases),"edersa_usuarios_barrios_revisar.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     with st.expander("Cómo se calcula cada indicador"):
         st.markdown("""
         - **Usuarios registrados:** identificadores Usua_ID distintos en el padrón. No equivale necesariamente a familias o viviendas.
