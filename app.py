@@ -202,11 +202,6 @@ def signal_style(value):
 
 
 def style_user_table(frame, visible_columns):
-    # Pandas Styler genera HTML por celda y se vuelve muy costoso con el padrÃ³n
-    # completo. Para universos grandes, la configuraciÃ³n de columnas de
-    # Streamlit ya aporta formato y dejamos la tabla en formato Arrow directo.
-    if len(frame) > 2000:
-        return frame
     styled = frame.style
     if "Mediana" in visible_columns:
         styled = styled.map(median_style, subset=["Mediana"])
@@ -219,7 +214,11 @@ def style_user_table(frame, visible_columns):
         formatters["Mediana"] = lambda value: fmt(value, 0)
     if "Mediciones" in visible_columns:
         formatters["Mediciones"] = lambda value: fmt(value, 0)
-    return styled.format(formatters, na_rep="—").set_properties(**{"text-align": "center"}).set_table_styles([{"selector": "th", "props": [("text-align", "center")]}])
+    # El centrado se resuelve con una regla CSS para toda la tabla. Aplicarlo
+    # celda por celda con set_properties genera miles de estilos innecesarios.
+    return styled.format(formatters, na_rep="—").set_table_styles([
+        {"selector": "th, td", "props": [("text-align", "center")]},
+    ])
 
 
 def signal_card(label, value):
